@@ -409,3 +409,15 @@ and the Wilson interval 0.96225 (`/coverage_by_labels/30/ppi` and
 `/coverage_by_labels/30/wilson` in the results file). The pre-registered claim
 that prediction-powered coverage at 30 labels is below 0.93 is refuted; the
 Wilson bound of at least 0.93 held. Synthetic data only.
+
+## Top-1 correctness against item count
+
+`bench-report top1-items --seed 7 --out results/2192-top1-items.json`
+scores 8 models (true accuracies 0.60 to 0.67, gap 0.01) on 50, 200 and 1000
+items over 2000 replications. The observed top model is the true best in 0.204
+of runs at 50 items, 0.339 at 200 and 0.565 at 1000
+(`/top1_correct_by_items`), while the mean bootstrap rank-1 probability of the
+observed top model is 0.4726 at 50 items, 0.5264 at 200 and 0.6377 at 1000
+(`/mean_bootstrap_rank1_prob_by_items`). The pre-registered floor of 0.60 at
+1000 items was not met, so that part of the hypothesis is refuted; the other
+two bounds held. Synthetic data only.

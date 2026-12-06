@@ -445,3 +445,17 @@ Metric: /coverage_by_labels/30/ppi. Expected: below 0.93, between 0.85 and 0.93.
 
 Falsifier: PPI coverage at 30 labels of 0.93 or higher, or Wilson coverage
 below 0.93 at 30 labels, at seed 7.
+
+## 2026-12-06T18:39:05Z top1-items proposal:2473b1a80214fce599a13b34ab01204c81d93c888a16571ce21ebe883472a872
+
+Hypothesis: with 8 models at true accuracies evenly spaced 0.60 to 0.67 (gap
+0.01) and independent items, the observed top model is the true best in at
+least 0.60 of 2000 replications at 1000 items but at most 0.35 at 200 items,
+and the mean bootstrap rank-1 probability of the observed top model exceeds
+its realised correctness at 50 items by at least 0.05. (Bootstrap draws use
+a normal approximation to the per-model binomial resample, 200 draws.)
+
+Metric: /top1_correct_by_items/200. Expected: at most 0.35, between 0.10 and 0.35.
+
+Falsifier: top-1 correctness at 200 items above 0.35, or at 1000 items below
+0.60, at seed 7.

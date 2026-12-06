@@ -1,0 +1,45 @@
+{
+  "bootstrap_minus_correct_by_items": {
+    "1000": 0.07273250000000031,
+    "200": 0.18744500000000092,
+    "50": 0.26861749999999995
+  },
+  "design": {
+    "bootstrap": "per-model normal approximation to the binomial resample, rank-1 share of the observed top model",
+    "bootstrap_draws": 200,
+    "items": [
+      50,
+      200,
+      1000
+    ],
+    "models": 8,
+    "note": "ties in observed score go to the lowest index; the true best is the highest index",
+    "replications": 2000,
+    "true_accuracy": "0.60 + 0.01 i for model i, independent items"
+  },
+  "mean_bootstrap_rank1_prob_by_items": {
+    "1000": 0.6377325000000003,
+    "200": 0.5264450000000009,
+    "50": 0.4726174999999999
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- top1-items --seed 7 --out results/2192-top1-items.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T18:39:19Z",
+    "wall_s": 0.336297177
+  },
+  "top1_correct_by_items": {
+    "1000": 0.565,
+    "200": 0.339,
+    "50": 0.204
+  }
+}

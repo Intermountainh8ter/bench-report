@@ -230,6 +230,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Score 8 models with true accuracies 0.60 to 0.67 on 50, 200 and 1000
+    /// items and report how often the observed top model is the true best,
+    /// beside the mean bootstrap rank-1 probability of the observed top model.
+    Top1Items {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate a judge with sensitivity 0.9 and specificity 0.8 and report
     /// bias and 95% coverage of the raw rate and the Rogan-Gladen estimate.
     RoganGladen {
@@ -2231,6 +2240,75 @@ mod winnercurse {
     }
 }
 
+mod top1items {
+    use crate::coverage::Rng;
+
+    pub const REPS: usize = 2000;
+    pub const BOOT: usize = 200;
+    pub const MODELS: usize = 8;
+    pub const ITEMS: [usize; 3] = [50, 200, 1000];
+
+    fn normal(rng: &mut Rng) -> f64 {
+        let u = rng.unif().max(1e-12);
+        let v = rng.unif();
+        (-2.0 * u.ln()).sqrt() * (2.0 * std::f64::consts::PI * v).cos()
+    }
+
+    /// (share of replications where the observed top model is the true best,
+    /// mean bootstrap rank-1 probability of the observed top model). Ties go
+    /// to the lowest index; the true best is the highest index.
+    pub fn run(seed: u64, items: usize) -> (f64, f64) {
+        let mut rng = Rng(seed ^ ((items as u64) << 24) ^ 0x70D1);
+        let (mut correct, mut prob) = (0usize, 0.0);
+        let n = items as f64;
+        for _ in 0..REPS {
+            let mut obs = [0.0f64; MODELS];
+            for (m, o) in obs.iter_mut().enumerate() {
+                let p = 0.60 + 0.01 * m as f64;
+                *o = (0..items).filter(|_| rng.unif() < p).count() as f64 / n;
+            }
+            let mut top = 0;
+            for m in 1..MODELS {
+                if obs[m] > obs[top] {
+                    top = m;
+                }
+            }
+            if top == MODELS - 1 {
+                correct += 1;
+            }
+            let mut wins = 0usize;
+            for _ in 0..BOOT {
+                let mut best = (0usize, f64::MIN);
+                for (m, o) in obs.iter().enumerate() {
+                    let sd = (o * (1.0 - o) / n).sqrt();
+                    let b = o + sd * normal(&mut rng);
+                    if b > best.1 {
+                        best = (m, b);
+                    }
+                }
+                if best.0 == top {
+                    wins += 1;
+                }
+            }
+            prob += wins as f64 / BOOT as f64;
+        }
+        (correct as f64 / REPS as f64, prob / REPS as f64)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn deterministic_and_improves_with_items() {
+            let a = run(7, 50);
+            assert_eq!(a, run(7, 50));
+            assert!((0.0..=1.0).contains(&a.0) && (0.0..=1.0).contains(&a.1));
+            assert!(run(7, 1000).0 > a.0);
+        }
+    }
+}
+
 mod rogangladen {
     use crate::coverage::Rng;
 
@@ -2911,6 +2989,43 @@ fn main() -> anyhow::Result<()> {
                     "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
                     "seeds": [seed],
                     "command": format!("cargo run --locked -q --release -- winner-curse --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
+        Cmd::Top1Items { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let (mut correct, mut prob, mut gap) = (
+                serde_json::Map::new(),
+                serde_json::Map::new(),
+                serde_json::Map::new(),
+            );
+            for items in top1items::ITEMS {
+                let (c, p) = top1items::run(seed, items);
+                correct.insert(items.to_string(), serde_json::json!(c));
+                prob.insert(items.to_string(), serde_json::json!(p));
+                gap.insert(items.to_string(), serde_json::json!(p - c));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "top1_correct_by_items": correct,
+                "mean_bootstrap_rank1_prob_by_items": prob,
+                "bootstrap_minus_correct_by_items": gap,
+                "design": {"replications": top1items::REPS, "bootstrap_draws": top1items::BOOT,
+                    "models": top1items::MODELS, "items": top1items::ITEMS,
+                    "true_accuracy": "0.60 + 0.01 i for model i, independent items",
+                    "bootstrap": "per-model normal approximation to the binomial resample, rank-1 share of the observed top model",
+                    "note": "ties in observed score go to the lowest index; the true best is the highest index"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- top1-items --seed {seed} --out {}", out.display()),
                     "hardware": "cpu",
                     "wall_s": t0.elapsed().as_secs_f64(),
                     "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
