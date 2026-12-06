@@ -203,6 +203,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Score N models with true accuracies 0.60 + 0.01 i once each on a fixed
+    /// item count, select the highest observed score, and report the winner's
+    /// mean observed-minus-true bias and how often it is the true best.
+    WinnerCurse {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate a judge with sensitivity 0.9 and specificity 0.8 and report
     /// bias and 95% coverage of the raw rate and the Rogan-Gladen estimate.
     RoganGladen {
@@ -1607,6 +1616,14 @@ mod rungateflip {
     #[cfg(test)]
     mod tests {
     #[test]
+    fn winner_curse_deterministic_and_positive() {
+        let a = crate::winnercurse::run(7, 5, 100);
+        assert_eq!(a, crate::winnercurse::run(7, 5, 100));
+        assert!(a.0 > 0.0);
+        assert!((0.0..=1.0).contains(&a.1));
+    }
+
+    #[test]
     fn jury_vote_deterministic_and_shared_error_caps_accuracy() {
         let a = crate::juryvote::accuracy(7, 0.0);
         assert_eq!(a, crate::juryvote::accuracy(7, 0.0));
@@ -2057,6 +2074,38 @@ mod juryvote {
     /// Smallest odd size reaching TARGET, 0 when none does.
     pub fn min_n(acc: &[(usize, f64)]) -> usize {
         acc.iter().find(|(_, a)| *a >= TARGET).map_or(0, |(n, _)| *n)
+    }
+}
+
+mod winnercurse {
+    use crate::coverage::Rng;
+
+    pub const REPS: usize = 4000;
+    pub const NS: [usize; 4] = [2, 5, 10, 20];
+    pub const ITEMS: [usize; 3] = [100, 200, 1000];
+
+    /// (mean winner observed-minus-true bias, share of replications where the
+    /// winner is the true best). Ties go to the lowest index.
+    pub fn run(seed: u64, n_models: usize, items: usize) -> (f64, f64) {
+        let mut rng = Rng(seed ^ ((n_models as u64) << 20) ^ ((items as u64) << 32));
+        let mut bias = 0.0;
+        let mut best = 0usize;
+        for _ in 0..REPS {
+            let mut top = (0usize, 0.0f64, 0.0f64);
+            for m in 0..n_models {
+                let p = 0.60 + 0.01 * m as f64;
+                let hits = (0..items).filter(|_| rng.unif() < p).count();
+                let obs = hits as f64 / items as f64;
+                if m == 0 || obs > top.1 {
+                    top = (m, obs, p);
+                }
+            }
+            bias += top.1 - top.2;
+            if top.0 == n_models - 1 {
+                best += 1;
+            }
+        }
+        (bias / REPS as f64, best as f64 / REPS as f64)
     }
 }
 
@@ -2638,6 +2687,43 @@ fn main() -> anyhow::Result<()> {
                     "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
                     "seeds": [seed],
                     "command": format!("cargo run --locked -q --release -- jury-vote --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
+        Cmd::WinnerCurse { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut bias = serde_json::Map::new();
+            let mut best = serde_json::Map::new();
+            for n in winnercurse::NS {
+                for items in winnercurse::ITEMS {
+                    let (b, t) = winnercurse::run(seed, n, items);
+                    let key = format!("n{n}_items{items}");
+                    bias.insert(key.clone(), serde_json::json!(b));
+                    best.insert(key, serde_json::json!(t));
+                }
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "winner_bias_mean_n10": bias["n10_items200"],
+                "winner_is_true_best_n10": best["n10_items200"],
+                "winner_bias_mean_n10_items1000": bias["n10_items1000"],
+                "winner_bias_mean": bias,
+                "winner_is_true_best": best,
+                "design": {"replications": winnercurse::REPS, "models": winnercurse::NS,
+                    "items": winnercurse::ITEMS,
+                    "true_accuracy": "0.60 + 0.01 i for model i, each scored once on the item count",
+                    "note": "ties in observed score go to the lowest index; the true best is the highest index"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- winner-curse --seed {seed} --out {}", out.display()),
                     "hardware": "cpu",
                     "wall_s": t0.elapsed().as_secs_f64(),
                     "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],

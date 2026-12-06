@@ -1,0 +1,64 @@
+{
+  "design": {
+    "items": [
+      100,
+      200,
+      1000
+    ],
+    "models": [
+      2,
+      5,
+      10,
+      20
+    ],
+    "note": "ties in observed score go to the lowest index; the true best is the highest index",
+    "replications": 4000,
+    "true_accuracy": "0.60 + 0.01 i for model i, each scored once on the item count"
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- winner-curse --seed 7 --out results/2187-winner-curse.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T18:16:07Z",
+    "wall_s": 0.506837071
+  },
+  "winner_bias_mean": {
+    "n10_items100": 0.06366750000000104,
+    "n10_items1000": 0.011105250000000136,
+    "n10_items200": 0.03959625000000004,
+    "n20_items100": 0.05674250000000079,
+    "n20_items1000": 0.009064500000000052,
+    "n20_items200": 0.03437000000000041,
+    "n2_items100": 0.028107499999999987,
+    "n2_items1000": 0.007710250000000007,
+    "n2_items200": 0.019058750000000013,
+    "n5_items100": 0.055057500000000835,
+    "n5_items1000": 0.012077750000000134,
+    "n5_items200": 0.036720000000000155
+  },
+  "winner_bias_mean_n10": 0.03959625000000004,
+  "winner_bias_mean_n10_items1000": 0.011105250000000136,
+  "winner_is_true_best": {
+    "n10_items100": 0.24675,
+    "n10_items1000": 0.5905,
+    "n10_items200": 0.35175,
+    "n20_items100": 0.2785,
+    "n20_items1000": 0.63325,
+    "n20_items200": 0.36525,
+    "n2_items100": 0.52175,
+    "n2_items1000": 0.679,
+    "n2_items200": 0.55875,
+    "n5_items100": 0.294,
+    "n5_items1000": 0.57425,
+    "n5_items200": 0.36725
+  },
+  "winner_is_true_best_n10": 0.35175
+}

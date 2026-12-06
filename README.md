@@ -374,3 +374,14 @@ raw Wald interval 0.0 (`/coverage/corrected/n_cal100_prev0.05` and
 (`/out_of_range_share/n_cal100_prev0.05`). The pre-registered range of 0.80 to
 0.93 was exceeded, so the hypothesis is refuted: clipping did not pull coverage
 below nominal. Synthetic data only.
+
+## Winner's curse when picking the top model
+
+`bench-report winner-curse --seed 7 --out results/2187-winner-curse.json`
+scores N models with true accuracies 0.60 + 0.01 i once each on a fixed item
+count, selects the highest observed score, and reports the winner's mean
+observed-minus-true accuracy over 4000 replications. At N=10 and 200 items the
+bias is 0.03959625 and the winner is the true best in 0.35175 of replications;
+at 1000 items the bias is 0.01110525 (`/winner_bias_mean_n10`,
+`/winner_is_true_best_n10` and `/winner_bias_mean_n10_items1000` in the
+results file). All pre-registered bounds held. Synthetic data only.

@@ -407,3 +407,16 @@ Metric: /coverage/corrected/n_cal100_prev0.05. Expected: between 0.80 and 0.93.
 
 Falsifier: corrected coverage at n_cal100_prev0.05 of at least 0.94 or below
 0.80, or raw-rate coverage at that cell of 0.05 or more, at seed 7.
+
+## 2026-12-06T18:15:30Z winner-curse proposal:014b5464c4dd21c6d9f7a6be9b89a3b5da8b65f71d7b0578a59c94eb24f847fc
+
+Hypothesis: with 10 models of true accuracy spaced 0.60 to 0.69 and 200 items
+each scored once, the selected top model's observed accuracy exceeds its true
+accuracy by a mean of 0.02 to 0.05 over 4000 replications, and the winner is
+the true best in fewer than 40% of replications; at 1000 items the mean bias
+falls below 0.02.
+
+Metric: /winner_bias_mean_n10. Expected: positive, between 0.02 and 0.05.
+
+Falsifier: mean winner bias below 0.02 or above 0.05 at N=10 and 200 items, or
+the winner being the true best in 40% or more of replications, at seed 7.
