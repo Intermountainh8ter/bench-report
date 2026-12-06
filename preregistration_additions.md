@@ -43,3 +43,16 @@ Metric: /pass_hat_k/gap_k4_high_spread. Expected direction: positive, at
 least 0.10.
 
 Falsifier: high-spread gap at k=4 below 0.10, or low-spread gap above 0.03.
+
+## 2026-12-06T04:54:38Z flip-sizing proposal:74f794f080a76e25231f406a5176e1cafb62be77fadb7454f313df09093bf0cf
+
+Hypothesis: at a true paired flip rate of 0.0016, a 95% Wilson interval lower
+bound exceeds zero in at least 80% of 2000 seeded draws only at 1000 to 1200
+paired prompts on a grid of step 100, while a Wald interval needs at least
+twice as many.
+
+Metric: /min_pairs_at_80pct_power/0.0016. Expected direction: Wilson minimum
+paired count between 1000 and 1200.
+
+Falsifier: Wilson minimum paired count at rate 0.0016 below 1000 or above 1200
+on the grid, or the Wald count under twice the Wilson count.

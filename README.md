@@ -47,6 +47,16 @@ high-spread pool (concentration 2) and 0.0012 for a low-spread pool
 (concentration 200); at k=8 it is 0.2327 and 0.0017 (`/pass_hat_k` in the
 results file). Synthetic data only.
 
+## Sizing a paired flip-rate check
+
+`bench-report flip-sizing --seed 7 --out results/2031-flip-sizing.json`
+simulates paired prompt sets at a true flip rate and finds the smallest paired
+count, on a grid of step 100, at which the 95% interval lower bound is above
+zero in at least 80% of 2000 draws. At rate 0.0016 a Wilson interval needs
+1000 pairs and a Wald interval 3500 (`/min_pairs_at_80pct_power/0.0016` and
+`/min_pairs_at_80pct_power_wald/0.0016` in the results file). Synthetic data
+only.
+
 ## Why Rust
 
 Every tool in this suite is Rust. A shell `make_report` would have

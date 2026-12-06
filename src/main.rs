@@ -109,6 +109,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate seeded paired prompt sets over a grid of true flip rates and
+    /// report the smallest paired count at which a 95% Wilson (and Wald)
+    /// interval excludes zero in at least 80% of draws.
+    FlipSizing {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
 }
 
 fn walk(p: &PathBuf, acc: &mut Vec<PathBuf>) -> anyhow::Result<()> {
@@ -900,6 +909,55 @@ mod passhat {
     }
 }
 
+mod flipsizing {
+    use super::coverage::{Rng, Z975};
+    pub const DRAWS: usize = 2000;
+    pub const STEP: usize = 100;
+    pub const MAX_PAIRS: usize = 12000;
+    pub const POWER: f64 = 0.8;
+
+    pub fn wilson_lo(k: usize, n: usize) -> f64 {
+        let (k, n) = (k as f64, n as f64);
+        let p = k / n;
+        let z2 = Z975 * Z975;
+        let centre = p + z2 / (2.0 * n);
+        let half = Z975 * (p * (1.0 - p) / n + z2 / (4.0 * n * n)).sqrt();
+        (centre - half) / (1.0 + z2 / n)
+    }
+
+    pub fn wald_lo(k: usize, n: usize) -> f64 {
+        let p = k as f64 / n as f64;
+        p - Z975 * (p * (1.0 - p) / n as f64).sqrt()
+    }
+
+    /// Power of both intervals at n pairs: share of draws whose lower bound is above zero.
+    pub fn power(rng: &mut Rng, rate: f64, n: usize) -> (f64, f64) {
+        let (mut w, mut d) = (0usize, 0usize);
+        for _ in 0..DRAWS {
+            let k = (0..n).filter(|_| rng.unif() < rate).count();
+            if k > 0 {
+                if wilson_lo(k, n) > 0.0 { w += 1; }
+                if wald_lo(k, n) > 0.0 { d += 1; }
+            }
+        }
+        (w as f64 / DRAWS as f64, d as f64 / DRAWS as f64)
+    }
+
+    /// Smallest grid n with power >= 0.8 for (wilson, wald); None if not reached by MAX_PAIRS.
+    pub fn run(seed: u64, rate: f64) -> (Option<usize>, Option<usize>) {
+        let mut rng = Rng(seed ^ rate.to_bits());
+        let (mut wl, mut wd) = (None, None);
+        let mut n = STEP;
+        while n <= MAX_PAIRS && wd.is_none() {
+            let (pw, pd) = power(&mut rng, rate, n);
+            if wl.is_none() && pw >= POWER { wl = Some(n); }
+            if pd >= POWER { wd = Some(n); }
+            n += STEP;
+        }
+        (wl, wd)
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.command {
@@ -1032,6 +1090,36 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::FlipSizing { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let (mut wil, mut wal) = (serde_json::Map::new(), serde_json::Map::new());
+            for rate in [0.0008, 0.0016, 0.0032, 0.0064] {
+                let (wl, wd) = flipsizing::run(seed, rate);
+                let k = format!("{rate}");
+                wil.insert(k.clone(), serde_json::json!(wl));
+                wal.insert(k, serde_json::json!(wd));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "min_pairs_at_80pct_power": wil,
+                "min_pairs_at_80pct_power_wald": wal,
+                "design": {"draws": flipsizing::DRAWS, "grid_step": flipsizing::STEP, "max_pairs": flipsizing::MAX_PAIRS,
+                    "power_target": flipsizing::POWER, "nominal": 0.95,
+                    "power": "share of draws whose interval lower bound is above zero; null = not reached by max_pairs"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- flip-sizing --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::Dashboard { config, base, out } => render_dashboard(&config, &base, &out)?,
         Cmd::Manifest { paths, out, check } => {
             let fresh = build_manifest(&paths)?;
@@ -1102,6 +1190,20 @@ mod tests {
         assert_eq!(a, passhat::run(7, 200.0, 4));
         let b = passhat::run(7, 2.0, 4);
         assert!(b.2 > a.2);
+    }
+
+    #[test]
+    fn flipsizing_is_deterministic_and_wilson_needs_fewer_pairs() {
+        let a = flipsizing::run(7, 0.0064);
+        assert_eq!(a, flipsizing::run(7, 0.0064));
+        assert!(a.0.unwrap() < a.1.unwrap());
+    }
+
+    #[test]
+    fn flipsizing_bounds_match_hand_values() {
+        assert!(flipsizing::wilson_lo(1, 1000) > 0.0);
+        assert!(flipsizing::wald_lo(1, 1000) < 0.0);
+        assert!(flipsizing::wald_lo(4, 1000) > 0.0);
     }
 
     #[test]
