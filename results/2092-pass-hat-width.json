@@ -1,0 +1,144 @@
+{
+  "design": {
+    "attempts_per_task": 8,
+    "bootstrap": 200,
+    "interval": "percentile 95% interval over task-resampled pass^k",
+    "k_order": [
+      4,
+      1,
+      8
+    ],
+    "misorder": "share of draws where the worse model's pass^k estimate is at least the better model's, independent task pools",
+    "replications": 300,
+    "task_success": "Beta, concentration 2; better model mean 0.7, worse model mean 0.65",
+    "tasks": [
+      20,
+      50,
+      100,
+      200,
+      500
+    ]
+  },
+  "grid": [
+    {
+      "interval_width": 0.3407761904761902,
+      "k": 4,
+      "misorder_share": 0.36,
+      "tasks": 20,
+      "true_gap": 0.0653125
+    },
+    {
+      "interval_width": 0.2418750000000001,
+      "k": 1,
+      "misorder_share": 0.2966666666666667,
+      "tasks": 20,
+      "true_gap": 0.04999999999999993
+    },
+    {
+      "interval_width": 0.3763333333333337,
+      "k": 8,
+      "misorder_share": 0.37666666666666665,
+      "tasks": 20,
+      "true_gap": 0.06103053830729174
+    },
+    {
+      "interval_width": 0.22057333333333345,
+      "k": 4,
+      "misorder_share": 0.22333333333333333,
+      "tasks": 50,
+      "true_gap": 0.0653125
+    },
+    {
+      "interval_width": 0.15799166666666659,
+      "k": 1,
+      "misorder_share": 0.21333333333333335,
+      "tasks": 50,
+      "true_gap": 0.04999999999999993
+    },
+    {
+      "interval_width": 0.24120000000000014,
+      "k": 8,
+      "misorder_share": 0.26666666666666666,
+      "tasks": 50,
+      "true_gap": 0.06103053830729174
+    },
+    {
+      "interval_width": 0.1566123809523809,
+      "k": 4,
+      "misorder_share": 0.13333333333333333,
+      "tasks": 100,
+      "true_gap": 0.0653125
+    },
+    {
+      "interval_width": 0.11199166666666673,
+      "k": 1,
+      "misorder_share": 0.12333333333333334,
+      "tasks": 100,
+      "true_gap": 0.04999999999999993
+    },
+    {
+      "interval_width": 0.17363333333333336,
+      "k": 8,
+      "misorder_share": 0.19,
+      "tasks": 100,
+      "true_gap": 0.06103053830729174
+    },
+    {
+      "interval_width": 0.11186404761904754,
+      "k": 4,
+      "misorder_share": 0.05,
+      "tasks": 200,
+      "true_gap": 0.0653125
+    },
+    {
+      "interval_width": 0.07998333333333332,
+      "k": 1,
+      "misorder_share": 0.07,
+      "tasks": 200,
+      "true_gap": 0.04999999999999993
+    },
+    {
+      "interval_width": 0.12346666666666657,
+      "k": 8,
+      "misorder_share": 0.08666666666666667,
+      "tasks": 200,
+      "true_gap": 0.06103053830729174
+    },
+    {
+      "interval_width": 0.07073361904761923,
+      "k": 4,
+      "misorder_share": 0.006666666666666667,
+      "tasks": 500,
+      "true_gap": 0.0653125
+    },
+    {
+      "interval_width": 0.050737500000000026,
+      "k": 1,
+      "misorder_share": 0.0033333333333333335,
+      "tasks": 500,
+      "true_gap": 0.04999999999999993
+    },
+    {
+      "interval_width": 0.07795333333333328,
+      "k": 8,
+      "misorder_share": 0.013333333333333334,
+      "tasks": 500,
+      "true_gap": 0.06103053830729174
+    }
+  ],
+  "provenance": {
+    "command": "cargo run --locked -q --release -- pass-hat-width --seed 7 --out results/2092-pass-hat-width.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T09:58:17Z",
+    "wall_s": 3.183372453
+  }
+}

@@ -177,3 +177,16 @@ results file); a t interval over 5 pipelines covers 0.9545 at 50 items and
 0.94575 at 3200 items (`/coverage_t5_pipelines/n50` and
 `/coverage_t5_pipelines/n3200`). All pre-registered bounds held. Synthetic
 data only.
+
+## Width of the pass^k interval against task count
+
+`bench-report pass-hat-width --seed 7 --out results/2092-pass-hat-width.json`
+draws task pools with 8 attempts per task, Beta-distributed per-task success
+(concentration 2), and reports the mean 95% task-bootstrap interval width of
+pass^k over 300 replications, plus the share of draws where a model with mean
+0.65 scores at least as high as one with mean 0.7. At pass^4 the width is
+0.3407761904761902 at 20 tasks and 0.11186404761904754 at 200 tasks; the
+misorder share is 0.36 at 20 tasks and 0.05 at 200 tasks (`/grid/0` and
+`/grid/9` in the results file). The width at k=8 exceeds the width at k=1 at
+every task count. The pre-registered bound of under 0.10 at 200 tasks was not
+met, so that part of the hypothesis is refuted. Synthetic data only.

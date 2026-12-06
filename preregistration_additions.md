@@ -183,3 +183,17 @@ Metric: /coverage_single_pipeline/n3200. Expected direction: at most 0.40
 
 Falsifier: single-pipeline coverage at 3200 items above 0.40, or 5-pipeline
 t-interval coverage below 0.92 at any item count, at seed 7.
+
+## 2026-12-06T09:57:26Z pass-hat-width proposal:fc2309d09860e279ebaddae9340921654129d66a169a140ca5a0915fee51483e
+
+Hypothesis: with 8 attempts per task and per-task success Beta-distributed
+(mean 0.7, concentration 2), the mean task-bootstrap 95% interval width of
+pass^4 at 20 tasks (grid row 0) is at least 0.30 and falls below 0.10 at 200
+tasks, and the width is larger at k=8 than at k=1 at every task count.
+
+Metric: /grid/0/interval_width. Expected direction: at least 0.30 (range 0.30
+to 1.0).
+
+Falsifier: a mean interval width below 0.30 at 20 tasks (row 0, k=4), or a
+width of 0.10 or more at 200 tasks, or a width at k=8 not larger than at k=1
+at any task count.

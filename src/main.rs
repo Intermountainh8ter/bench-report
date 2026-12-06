@@ -161,6 +161,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate seeded Beta task pools and report the mean task-bootstrap 95%
+    /// interval width of pass^k and the share of draws where two models with a
+    /// stated true pass^k gap are misordered, for task counts 20 to 500.
+    PassHatWidth {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate a shared pipeline-level offset on item success and compare a
     /// single-pipeline item Wald interval with a 5-pipeline t interval as
     /// items grow from 50 to 3200.
@@ -1291,6 +1300,57 @@ mod passhatattempts {
     }
 }
 
+mod passhatwidth {
+    use super::coverage::Rng;
+    use super::passhat::{beta, pass_hat_k, MEAN};
+
+    pub const REPS: usize = 300;
+    pub const BOOT: usize = 200;
+    pub const CONC: f64 = 2.0;
+    pub const TRIALS: usize = 8;
+    pub const WORSE_MEAN: f64 = 0.65;
+    pub const TASKS: [usize; 5] = [20, 50, 100, 200, 500];
+    pub const KS: [usize; 3] = [4, 1, 8];
+
+    /// Closed-form E[q^k] for q ~ Beta(mean m, concentration CONC).
+    pub fn true_pass(m: f64, k: usize) -> f64 {
+        let (a, ab) = (m * CONC, CONC);
+        (0..k).map(|j| (a + j as f64) / (ab + j as f64)).product()
+    }
+
+    fn counts(rng: &mut Rng, mean: f64, tasks: usize) -> Vec<usize> {
+        (0..tasks)
+            .map(|_| {
+                let q = beta(rng, mean, CONC);
+                (0..TRIALS).filter(|_| rng.unif() < q).count()
+            })
+            .collect()
+    }
+
+    /// Returns (mean 95% bootstrap interval width, share of draws where the
+    /// worse model's pass^k estimate is at least the better model's).
+    pub fn run(seed: u64, tasks: usize, k: usize) -> (f64, f64) {
+        let mut rng = Rng(seed ^ (tasks as u64).wrapping_mul(0x9E37_79B9) ^ (k as u64).wrapping_mul(0x85EB_CA6B));
+        let (mut width, mut mis) = (0.0, 0usize);
+        for _ in 0..REPS {
+            let cs = counts(&mut rng, MEAN, tasks);
+            let mut v = Vec::with_capacity(BOOT);
+            for _ in 0..BOOT {
+                let rs: Vec<usize> = (0..tasks).map(|_| cs[(rng.unif() * tasks as f64) as usize % tasks]).collect();
+                v.push(pass_hat_k(&rs, TRIALS, k));
+            }
+            v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            width += v[(BOOT as f64 * 0.975) as usize - 1] - v[(BOOT as f64 * 0.025) as usize];
+            let better = pass_hat_k(&cs, TRIALS, k);
+            let worse = pass_hat_k(&counts(&mut rng, WORSE_MEAN, tasks), TRIALS, k);
+            if worse >= better {
+                mis += 1;
+            }
+        }
+        (width / REPS as f64, mis as f64 / REPS as f64)
+    }
+}
+
 mod passhatcorr {
     use super::coverage::Rng;
     use super::passhat::{pass_hat_k, TASKS, TRIALS};
@@ -1728,6 +1788,41 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::PassHatWidth { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut grid = Vec::new();
+            for n in passhatwidth::TASKS {
+                for k in passhatwidth::KS {
+                    let (w, m) = passhatwidth::run(seed, n, k);
+                    grid.push(serde_json::json!({
+                        "tasks": n, "k": k, "interval_width": w, "misorder_share": m,
+                        "true_gap": passhatwidth::true_pass(0.7, k) - passhatwidth::true_pass(passhatwidth::WORSE_MEAN, k),
+                    }));
+                }
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "grid": grid,
+                "design": {"replications": passhatwidth::REPS, "bootstrap": passhatwidth::BOOT,
+                    "tasks": passhatwidth::TASKS, "k_order": passhatwidth::KS,
+                    "attempts_per_task": passhatwidth::TRIALS,
+                    "task_success": "Beta, concentration 2; better model mean 0.7, worse model mean 0.65",
+                    "interval": "percentile 95% interval over task-resampled pass^k",
+                    "misorder": "share of draws where the worse model's pass^k estimate is at least the better model's, independent task pools"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- pass-hat-width --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::PipelineCoverage { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -1974,6 +2069,14 @@ mod tests {
         let a = passhatattempts::run(7, 4);
         assert_eq!(a, passhatattempts::run(7, 4));
         assert!(a.1 > passhatattempts::run(7, 32).1);
+    }
+
+    #[test]
+    fn passhatwidth_is_deterministic_and_narrows_with_tasks() {
+        let a = passhatwidth::run(7, 20, 4);
+        assert_eq!(a, passhatwidth::run(7, 20, 4));
+        assert!(a.0 > passhatwidth::run(7, 100, 4).0);
+        assert!((passhatwidth::true_pass(0.7, 1) - 0.7).abs() < 1e-12);
     }
 
     #[test]
