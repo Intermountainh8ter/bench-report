@@ -1,0 +1,100 @@
+{
+  "bias": {
+    "corrected": {
+      "n_cal100_prev0.02": 0.01583428483216552,
+      "n_cal100_prev0.05": 0.004947927120150046,
+      "n_cal100_prev0.2": -0.002540471353041951,
+      "n_cal100_prev0.5": -0.0001873380772530344,
+      "n_cal500_prev0.02": 0.007224110070609998,
+      "n_cal500_prev0.05": -0.0006840092309717917,
+      "n_cal500_prev0.2": -0.00017431113356764795,
+      "n_cal500_prev0.5": 8.053161989134999e-6,
+      "n_cal50_prev0.02": 0.02104086872157091,
+      "n_cal50_prev0.05": 0.011228914958332802,
+      "n_cal50_prev0.2": -0.004600239254911306,
+      "n_cal50_prev0.5": -0.00258741230452392
+    },
+    "raw": {
+      "n_cal100_prev0.02": 0.1943950000000006,
+      "n_cal100_prev0.05": 0.18506399999999978,
+      "n_cal100_prev0.2": 0.14077199999999948,
+      "n_cal100_prev0.5": 0.050594000000000215,
+      "n_cal500_prev0.02": 0.1943459999999997,
+      "n_cal500_prev0.05": 0.18463299999999966,
+      "n_cal500_prev0.2": 0.14047999999999952,
+      "n_cal500_prev0.5": 0.05012400000000013,
+      "n_cal50_prev0.02": 0.19502100000000053,
+      "n_cal50_prev0.05": 0.18453900000000004,
+      "n_cal50_prev0.2": 0.1397739999999992,
+      "n_cal50_prev0.5": 0.0496490000000001
+    }
+  },
+  "coverage": {
+    "corrected": {
+      "n_cal100_prev0.02": 0.9515,
+      "n_cal100_prev0.05": 0.958,
+      "n_cal100_prev0.2": 0.9565,
+      "n_cal100_prev0.5": 0.947,
+      "n_cal500_prev0.02": 0.966,
+      "n_cal500_prev0.05": 0.972,
+      "n_cal500_prev0.2": 0.9445,
+      "n_cal500_prev0.5": 0.95,
+      "n_cal50_prev0.02": 0.937,
+      "n_cal50_prev0.05": 0.9455,
+      "n_cal50_prev0.2": 0.952,
+      "n_cal50_prev0.5": 0.96
+    },
+    "raw": {
+      "n_cal100_prev0.02": 0.0,
+      "n_cal100_prev0.05": 0.0,
+      "n_cal100_prev0.2": 0.0,
+      "n_cal100_prev0.5": 0.3745,
+      "n_cal500_prev0.02": 0.0,
+      "n_cal500_prev0.05": 0.0,
+      "n_cal500_prev0.2": 0.0,
+      "n_cal500_prev0.5": 0.3715,
+      "n_cal50_prev0.02": 0.0,
+      "n_cal50_prev0.05": 0.0,
+      "n_cal50_prev0.2": 0.0,
+      "n_cal50_prev0.5": 0.3845
+    }
+  },
+  "design": {
+    "calibration": "n_cal items per class, sensitivity and specificity re-estimated each draw",
+    "interval": "delta method including calibration uncertainty, estimate and interval clipped to [0,1]; out-of-range share counts the unclipped estimate",
+    "raw_interval": "Wald on the judge-flagged rate",
+    "replications": 2000,
+    "sensitivity": 0.9,
+    "specificity": 0.8,
+    "test_items": 500
+  },
+  "out_of_range_share": {
+    "n_cal100_prev0.02": 0.3495,
+    "n_cal100_prev0.05": 0.2025,
+    "n_cal100_prev0.2": 0.001,
+    "n_cal100_prev0.5": 0.0,
+    "n_cal500_prev0.02": 0.2775,
+    "n_cal500_prev0.05": 0.094,
+    "n_cal500_prev0.2": 0.0,
+    "n_cal500_prev0.5": 0.0,
+    "n_cal50_prev0.02": 0.3955,
+    "n_cal50_prev0.05": 0.266,
+    "n_cal50_prev0.2": 0.0115,
+    "n_cal50_prev0.5": 0.0
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- rogan-gladen --seed 7 --out results/2186-rogan-gladen.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T18:10:41Z",
+    "wall_s": 0.07996457
+  }
+}

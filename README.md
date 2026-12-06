@@ -360,3 +360,17 @@ at rho 0, 11 at rho 0.1 and 27 at rho 0.3 (`/jury_vote/min_n_rho0`,
 `/jury_vote/min_n_rho0_1` and `/jury_vote/min_n_rho0_3` in the results file).
 The pre-registered expectation of 9 at rho 0 held; the expectation that no
 size reaches 0.9 at rho 0.3 is refuted. Synthetic data only.
+
+## Rogan-Gladen correction of a judge-measured rate
+
+`bench-report rogan-gladen --seed 7 --out results/2186-rogan-gladen.json`
+simulates a judge with sensitivity 0.9 and specificity 0.8 scoring 500 items,
+with sensitivity and specificity re-estimated each draw from a calibration set
+of 100 items per class, over 2000 replications. At true prevalence 0.05 the
+delta-method interval around the Rogan-Gladen estimate covers 0.958 and the
+raw Wald interval 0.0 (`/coverage/corrected/n_cal100_prev0.05` and
+`/coverage/raw/n_cal100_prev0.05` in the results file); the raw rate's bias is
+0.185 there. The estimate leaves [0,1] in 0.2025 of draws at that cell
+(`/out_of_range_share/n_cal100_prev0.05`). The pre-registered range of 0.80 to
+0.93 was exceeded, so the hypothesis is refuted: clipping did not pull coverage
+below nominal. Synthetic data only.

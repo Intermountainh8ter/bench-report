@@ -203,6 +203,14 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate a judge with sensitivity 0.9 and specificity 0.8 and report
+    /// bias and 95% coverage of the raw rate and the Rogan-Gladen estimate.
+    RoganGladen {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate a fixed Beta task pool scored over k independent whole-agent
     /// runs and report how often two independent k-run averages give opposite
     /// release-gate verdicts, for k from 1 to 16.
@@ -2052,6 +2060,93 @@ mod juryvote {
     }
 }
 
+mod rogangladen {
+    use crate::coverage::Rng;
+
+    pub const REPS: usize = 2000;
+    pub const N: usize = 500;
+    pub const SE: f64 = 0.9;
+    pub const SP: f64 = 0.8;
+    pub const PREVS: [(&str, f64); 4] = [("0.02", 0.02), ("0.05", 0.05), ("0.2", 0.2), ("0.5", 0.5)];
+    pub const CALS: [usize; 3] = [50, 100, 500];
+
+    pub struct Cell {
+        pub raw_cov: f64,
+        pub cor_cov: f64,
+        pub raw_bias: f64,
+        pub cor_bias: f64,
+        pub out_of_range: f64,
+    }
+
+    fn binom(rng: &mut Rng, n: usize, p: f64) -> usize {
+        (0..n).filter(|_| rng.unif() < p).count()
+    }
+
+    pub fn run(seed: u64, prev: f64, n_cal: usize) -> Cell {
+        let mut rng = Rng(seed ^ (prev * 1000.0) as u64 ^ ((n_cal as u64) << 20));
+        let (mut rc, mut cc, mut rb, mut cb, mut oor) = (0usize, 0usize, 0.0, 0.0, 0usize);
+        let nf = N as f64;
+        let m = n_cal as f64;
+        for _ in 0..REPS {
+            let pos = binom(&mut rng, N, prev);
+            let flagged = binom(&mut rng, pos, SE) + binom(&mut rng, N - pos, 1.0 - SP);
+            let se_h = binom(&mut rng, n_cal, SE) as f64 / m;
+            let sp_h = binom(&mut rng, n_cal, SP) as f64 / m;
+            let r = flagged as f64 / nf;
+            let rv = (r * (1.0 - r) / nf).sqrt();
+            if (r - 1.96 * rv..=r + 1.96 * rv).contains(&prev) {
+                rc += 1;
+            }
+            rb += r - prev;
+            let j = se_h + sp_h - 1.0;
+            let raw_est = (r + sp_h - 1.0) / j;
+            if !(0.0..=1.0).contains(&raw_est) {
+                oor += 1;
+            }
+            let est = raw_est.clamp(0.0, 1.0);
+            let var = (r * (1.0 - r) / nf
+                + est * est * se_h * (1.0 - se_h) / m
+                + (1.0 - est) * (1.0 - est) * sp_h * (1.0 - sp_h) / m)
+                / (j * j);
+            let h = 1.96 * var.sqrt();
+            let (lo, hi) = ((est - h).max(0.0), (est + h).min(1.0));
+            if lo <= prev && prev <= hi {
+                cc += 1;
+            }
+            cb += est - prev;
+        }
+        let f = REPS as f64;
+        Cell {
+            raw_cov: rc as f64 / f,
+            cor_cov: cc as f64 / f,
+            raw_bias: rb / f,
+            cor_bias: cb / f,
+            out_of_range: oor as f64 / f,
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn deterministic_and_bounded() {
+            let a = run(7, 0.2, 100);
+            let b = run(7, 0.2, 100);
+            assert_eq!(a.cor_cov, b.cor_cov);
+            assert!((0.0..=1.0).contains(&a.out_of_range));
+        }
+
+        #[test]
+        fn raw_rate_is_biased_and_correction_is_not() {
+            let c = run(7, 0.05, 500);
+            assert!(c.raw_bias > 0.1);
+            assert!(c.cor_bias.abs() < 0.03);
+            assert!(c.raw_cov < c.cor_cov);
+        }
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.command {
@@ -2543,6 +2638,49 @@ fn main() -> anyhow::Result<()> {
                     "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
                     "seeds": [seed],
                     "command": format!("cargo run --locked -q --release -- jury-vote --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
+        Cmd::RoganGladen { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut m: std::collections::BTreeMap<&str, serde_json::Map<String, serde_json::Value>> =
+                Default::default();
+            for (pn, prev) in rogangladen::PREVS {
+                for n_cal in rogangladen::CALS {
+                    let c = rogangladen::run(seed, prev, n_cal);
+                    let key = format!("n_cal{n_cal}_prev{pn}");
+                    for (name, v) in [
+                        ("raw", c.raw_cov),
+                        ("corrected", c.cor_cov),
+                        ("raw_bias", c.raw_bias),
+                        ("corrected_bias", c.cor_bias),
+                        ("estimate_out_of_range", c.out_of_range),
+                    ] {
+                        m.entry(name).or_default().insert(key.clone(), serde_json::json!(v));
+                    }
+                }
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "coverage": {"raw": m["raw"], "corrected": m["corrected"]},
+                "bias": {"raw": m["raw_bias"], "corrected": m["corrected_bias"]},
+                "out_of_range_share": m["estimate_out_of_range"],
+                "design": {"replications": rogangladen::REPS, "test_items": rogangladen::N,
+                    "sensitivity": rogangladen::SE, "specificity": rogangladen::SP,
+                    "calibration": "n_cal items per class, sensitivity and specificity re-estimated each draw",
+                    "interval": "delta method including calibration uncertainty, estimate and interval clipped to [0,1]; out-of-range share counts the unclipped estimate",
+                    "raw_interval": "Wald on the judge-flagged rate"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- rogan-gladen --seed {seed} --out {}", out.display()),
                     "hardware": "cpu",
                     "wall_s": t0.elapsed().as_secs_f64(),
                     "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],

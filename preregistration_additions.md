@@ -395,3 +395,15 @@ is 0 (unreachable on grid).
 
 Falsifier: min_n_rho0 outside 7 to 13, or a jury size on the grid reaching 0.9
 accuracy at rho 0.3 (/jury_vote/min_n_rho0_3 not equal to 0), at seed 7.
+
+## 2026-12-06T18:09:50Z rogan-gladen proposal:cf98990de0787d7ba634f08326ccf642a142e0fe46dd88bbf8fe69ddc114f6a6
+
+Hypothesis: with judge sensitivity 0.9 and specificity 0.8, 500 test items and
+100 calibration items per class, the delta-method interval around the
+Rogan-Gladen estimate covers true prevalence 0.05 in 0.80 to 0.93 of 2000
+draws, while the raw judge rate has coverage below 0.05 at that prevalence.
+
+Metric: /coverage/corrected/n_cal100_prev0.05. Expected: between 0.80 and 0.93.
+
+Falsifier: corrected coverage at n_cal100_prev0.05 of at least 0.94 or below
+0.80, or raw-rate coverage at that cell of 0.05 or more, at seed 7.
