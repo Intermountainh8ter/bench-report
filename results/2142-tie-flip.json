@@ -1,0 +1,54 @@
+{
+  "design": {
+    "first_position_pick_rate": "share of decisive verdicts naming the first-shown answer",
+    "flip": "share of pairs where both order verdicts are decisive and name different answers as the winner",
+    "judge": "score = margin +/- bias + noise; first-shown gets +bias; |score| <= width is a tie, else the sign picks the winner",
+    "noise_sd": 0.5,
+    "pairs": 500,
+    "position_bias": 0.5,
+    "replications": 200,
+    "tie_rate": "share of verdicts that are ties",
+    "tie_widths": [
+      0.0,
+      0.25,
+      0.5,
+      1.0
+    ],
+    "true_margin": "standard normal"
+  },
+  "provenance": {
+    "command": "cargo run --locked -q -- tie-flip --seed 7 --out results/2142-tie-flip.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T15:03:12Z",
+    "wall_s": 0.13319306
+  },
+  "summary": {
+    "first_position_pick_rate_by_tie_width": {
+      "0.0": 0.672455,
+      "0.25": 0.7005712377613204,
+      "0.5": 0.7291624136020298,
+      "1.0": 0.7823551947896463
+    },
+    "flip_rate_by_tie_width": {
+      "0.0": 0.36353,
+      "0.25": 0.21274,
+      "0.5": 0.10211,
+      "1.0": 0.0088
+    },
+    "tie_rate_by_tie_width": {
+      "0.0": 0.0,
+      "0.25": 0.16147,
+      "0.5": 0.31422,
+      "1.0": 0.58237
+    }
+  }
+}

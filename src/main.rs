@@ -161,6 +161,14 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate a pairwise judge with fixed position bias and a tie zone and
+    /// report flip rate, tie rate and first-position pick rate by tie width.
+    TieFlip {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate two independent binary raters of fixed accuracy and report raw
     /// agreement, Cohen's kappa and their gap as the label base rate rises.
     KappaGap {
@@ -1822,6 +1830,40 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::TieFlip { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let (mut flip, mut tie, mut first) = (serde_json::Map::new(), serde_json::Map::new(), serde_json::Map::new());
+            for w in tieflip::WIDTHS {
+                let r = tieflip::run(seed, w);
+                flip.insert(format!("{w:?}"), serde_json::json!(r.flip));
+                tie.insert(format!("{w:?}"), serde_json::json!(r.tie));
+                first.insert(format!("{w:?}"), serde_json::json!(r.first));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "summary": {"flip_rate_by_tie_width": flip, "tie_rate_by_tie_width": tie,
+                    "first_position_pick_rate_by_tie_width": first},
+                "design": {"replications": tieflip::REPS, "pairs": tieflip::PAIRS,
+                    "tie_widths": tieflip::WIDTHS, "position_bias": tieflip::BIAS,
+                    "noise_sd": tieflip::NOISE, "true_margin": "standard normal",
+                    "judge": "score = margin +/- bias + noise; first-shown gets +bias; |score| <= width is a tie, else the sign picks the winner",
+                    "flip": "share of pairs where both order verdicts are decisive and name different answers as the winner",
+                    "tie_rate": "share of verdicts that are ties",
+                    "first_position_pick_rate": "share of decisive verdicts naming the first-shown answer"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q -- tie-flip --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::KappaGap { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -2213,6 +2255,50 @@ mod passhatruns {
     }
 }
 
+mod tieflip {
+    use super::coverage::Rng;
+
+    pub const REPS: usize = 200;
+    pub const PAIRS: usize = 500;
+    pub const WIDTHS: [f64; 4] = [0.0, 0.25, 0.5, 1.0];
+    pub const BIAS: f64 = 0.5;
+    pub const NOISE: f64 = 0.5;
+
+    pub struct Out { pub flip: f64, pub tie: f64, pub first: f64 }
+
+    fn normal(rng: &mut Rng) -> f64 {
+        let u1 = rng.unif().max(1e-12);
+        let u2 = rng.unif();
+        (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()
+    }
+
+    /// Verdict for a score: None is a tie, Some(true) means the score is positive.
+    fn verdict(score: f64, width: f64) -> Option<bool> {
+        if score.abs() <= width { None } else { Some(score > 0.0) }
+    }
+
+    pub fn run(seed: u64, width: f64) -> Out {
+        let mut rng = Rng(seed ^ 0x5449_4546 ^ width.to_bits());
+        let (mut flips, mut ties, mut dec, mut firsts) = (0usize, 0usize, 0usize, 0usize);
+        let total = REPS * PAIRS;
+        for _ in 0..total {
+            let m = normal(&mut rng);
+            // A shown first: score favours A by +BIAS; B shown first: A gets -BIAS.
+            let v1 = verdict(m + BIAS + NOISE * normal(&mut rng), width);
+            let v2 = verdict(m - BIAS + NOISE * normal(&mut rng), width);
+            for v in [v1, v2] { if v.is_none() { ties += 1; } }
+            if let Some(a) = v1 { dec += 1; firsts += a as usize; }
+            if let Some(a) = v2 { dec += 1; firsts += (!a) as usize; }
+            if let (Some(a), Some(b)) = (v1, v2) { if a != b { flips += 1; } }
+        }
+        Out {
+            flip: flips as f64 / total as f64,
+            tie: ties as f64 / (2 * total) as f64,
+            first: if dec == 0 { 0.0 } else { firsts as f64 / dec as f64 },
+        }
+    }
+}
+
 mod kappagap {
     use super::coverage::Rng;
 
@@ -2257,6 +2343,16 @@ mod kappagap {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tie_flip_deterministic_and_wider_zone_flips_less() {
+        let a = super::tieflip::run(7, 0.0);
+        let b = super::tieflip::run(7, 0.0);
+        assert_eq!((a.flip, a.tie, a.first), (b.flip, b.tie, b.first));
+        assert_eq!(a.tie, 0.0);
+        let w = super::tieflip::run(7, 1.0);
+        assert!(w.flip < a.flip && w.tie > 0.3);
+    }
+
     #[test]
     fn kappa_known_values_and_deterministic_gap() {
         // perfect agreement, balanced: kappa 1

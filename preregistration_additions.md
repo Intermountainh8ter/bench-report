@@ -255,3 +255,16 @@ to 0.30).
 Falsifier: mean kappa at base rate 0.95 above 0.30, or mean kappa at base rate
 0.5 below 0.60, or raw agreement moving more than 0.02 across base rates, at
 seed 7.
+
+## 2026-12-06T15:02:44Z tie-flip proposal:28ca8c25dd30c0c593184f5e736b5e926a75c5b6869dd50ec06306695ae5a902
+
+Hypothesis: with position bias held fixed, widening the judge's tie zone from
+0 to 1.0 latent-score units cuts the decisive-disagreement flip rate to under
+half its width-0 value while the tie rate rises above 0.30, so a low flip rate
+alone does not show order-invariance.
+
+Metric: /summary/flip_rate_by_tie_width/1.0. Expected: below 0.15 (range 0.0
+to 0.15), and below half the width-0 flip rate.
+
+Falsifier: flip rate at tie width 1.0 at least half of the width-0 flip rate,
+or tie rate at width 1.0 of 0.30 or lower, at seed 7.

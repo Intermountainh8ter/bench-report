@@ -235,3 +235,17 @@ true label, over 1000 items and 2000 replications. Mean raw agreement is
 while mean kappa falls from 0.6392799431405017 to 0.2523328971629138 (gap
 0.5675566028370853 at base rate 0.95; `/kappa_by_base_rate` in the results
 file). All pre-registered bounds held. Synthetic data only.
+
+## Tie zone and the flip rate
+
+`bench-report tie-flip --seed 7 --out results/2142-tie-flip.json` simulates
+a pairwise judge with fixed position bias 0.5 and noise sd 0.5 on 100000 pairs
+per width, with a tie when the score magnitude is within the tie width. The
+flip rate, counted only where both order verdicts are decisive, falls from
+0.36353 at width 0 to 0.0088 at width 1.0, while the tie rate rises from 0.0
+to 0.58237 and the first-position pick rate among decisive verdicts rises from
+0.672455 to 0.7823551947896463 (`/summary/flip_rate_by_tie_width`,
+`/summary/tie_rate_by_tie_width` and
+`/summary/first_position_pick_rate_by_tie_width` in the results file). All
+pre-registered bounds held; the width-0 flip rate was above the 0.15 to 0.35
+range guessed in the proposal. Synthetic data only.
