@@ -118,3 +118,15 @@ pool's observed mean over 2000 replications. At k=4 the gap is 0.12624 at rho
 0.5 and -0.00243 at rho 0 (`/gap_by_correlation/rho_0.5/k_4/mean_gap` and
 `/gap_by_correlation/rho_0/k_4/mean_gap` in the results file). All
 pre-registered bounds held. Synthetic data only.
+
+## Bootstrap coverage on pass^k
+
+`bench-report pass-hat-ci --seed 7 --out results/2036-pass-hat-ci.json`
+draws 40 tasks with 8 attempts each (Beta per-task success, mean 0.7,
+concentration 2) and counts how often a 95% percentile bootstrap interval
+(200 resamples, 2000 replications) contains the pool's true mean of q^k. At
+k=4 a run-level bootstrap that resamples the 8 attempt rounds covers 0.6325 and
+a task-cluster bootstrap 0.9985; at k=8 they cover 0.4785 and 0.9935
+(`/coverage/run_bootstrap/k4`, `/coverage/task_bootstrap/k4` and the k8 leaves
+in the results file). Both pre-registered bounds held; the task-cluster
+interval is conservative, not exact. Synthetic data only.

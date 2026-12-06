@@ -111,3 +111,17 @@ gap between 0.10 and 0.16.
 
 Falsifier: gap at rho 0.5, k=4 outside 0.10 to 0.16, or absolute gap at rho 0,
 k=4 of 0.02 or more.
+
+## 2026-12-06T05:28:13Z pass-hat-ci proposal:1f7dd8c3bf6930b35f378921abffada992d1aa5d746abec583ea45412fda743b
+
+Hypothesis: with 40 tasks, 8 attempts per task and Beta task success (mean 0.7,
+concentration 2), a run-level bootstrap (resampling the 8 attempt rounds, 200
+resamples, percentile interval) covers the pool's true mean p^4 in less than
+0.85 of 2000 seeded replications at k=4, while a task-cluster bootstrap
+(resampling tasks) covers it in at least 0.90.
+
+Metric: /coverage/run_bootstrap/k4. Expected direction: below 0.85 (range
+0.30 to 0.85); task-cluster coverage at k=4 at least 0.90.
+
+Falsifier: run-level bootstrap coverage at k=4 of 0.85 or higher, or
+task-cluster bootstrap coverage at k=4 below 0.90, at seed 7.

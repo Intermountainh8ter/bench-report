@@ -1,0 +1,45 @@
+{
+  "coverage": {
+    "run_bootstrap": {
+      "k1": 0.8695,
+      "k4": 0.6325,
+      "k8": 0.4785
+    },
+    "task_bootstrap": {
+      "k1": 0.9995,
+      "k4": 0.9985,
+      "k8": 0.9935
+    }
+  },
+  "design": {
+    "attempts_per_task": 8,
+    "bootstrap_resamples": 200,
+    "interval": "95% percentile",
+    "k": [
+      1,
+      4,
+      8
+    ],
+    "replications": 2000,
+    "run_bootstrap": "resamples the 8 attempt rounds with replacement",
+    "task_bootstrap": "resamples tasks with replacement",
+    "task_success": "Beta, mean 0.7, concentration 2",
+    "tasks": 40,
+    "truth": "pool mean of q^k over the drawn per-task success rates"
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- pass-hat-ci --seed 7 --out results/2036-pass-hat-ci.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T05:28:45Z",
+    "wall_s": 0.794878305
+  }
+}

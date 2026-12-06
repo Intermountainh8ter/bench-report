@@ -154,6 +154,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate seeded Beta task pools and count how often a run-level and a
+    /// task-cluster bootstrap 95% interval on pass^k contain the pool's true
+    /// mean of q^k, at k = 1, 4 and 8.
+    PassHatCi {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
 }
 
 fn walk(p: &PathBuf, acc: &mut Vec<PathBuf>) -> anyhow::Result<()> {
@@ -1095,6 +1104,66 @@ mod passhatcorr {
     }
 }
 
+mod passhatci {
+    use super::coverage::Rng;
+    use super::passhat::{beta, pass_hat_k, MEAN, TASKS, TRIALS};
+
+    pub const REPS: usize = 2000;
+    pub const BOOT: usize = 200;
+    pub const CONC: f64 = 2.0;
+    pub const KS: [usize; 3] = [1, 4, 8];
+
+    fn interval(mut v: Vec<f64>) -> (f64, f64) {
+        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        (v[(v.len() as f64 * 0.025) as usize], v[(v.len() as f64 * 0.975) as usize - 1])
+    }
+
+    /// Returns (run-level coverage, task-cluster coverage) per k in KS.
+    pub fn run(seed: u64) -> (Vec<f64>, Vec<f64>) {
+        let mut rng = Rng(seed ^ 0xC1C1_5EED);
+        let (mut run_hit, mut task_hit) = (vec![0usize; KS.len()], vec![0usize; KS.len()]);
+        for _ in 0..REPS {
+            let mut qs = Vec::with_capacity(TASKS);
+            // outcomes[t][j]: attempt round j of task t
+            let mut outcomes = Vec::with_capacity(TASKS);
+            for _ in 0..TASKS {
+                let q = beta(&mut rng, MEAN, CONC);
+                qs.push(q);
+                outcomes.push((0..TRIALS).map(|_| rng.unif() < q).collect::<Vec<bool>>());
+            }
+            let mut run_est = vec![Vec::with_capacity(BOOT); KS.len()];
+            let mut task_est = vec![Vec::with_capacity(BOOT); KS.len()];
+            for _ in 0..BOOT {
+                let rounds: Vec<usize> = (0..TRIALS).map(|_| rng.below(TRIALS)).collect();
+                let cs: Vec<usize> = outcomes.iter().map(|o| rounds.iter().filter(|&&j| o[j]).count()).collect();
+                let cs2: Vec<usize> = (0..TASKS)
+                    .map(|_| {
+                        let t = rng.below(TASKS);
+                        outcomes[t].iter().filter(|&&x| x).count()
+                    })
+                    .collect();
+                for (i, &k) in KS.iter().enumerate() {
+                    run_est[i].push(pass_hat_k(&cs, TRIALS, k));
+                    task_est[i].push(pass_hat_k(&cs2, TRIALS, k));
+                }
+            }
+            for (i, &k) in KS.iter().enumerate() {
+                let truth = qs.iter().map(|q| q.powi(k as i32)).sum::<f64>() / TASKS as f64;
+                let (lo, hi) = interval(std::mem::take(&mut run_est[i]));
+                if lo <= truth && truth <= hi {
+                    run_hit[i] += 1;
+                }
+                let (lo, hi) = interval(std::mem::take(&mut task_est[i]));
+                if lo <= truth && truth <= hi {
+                    task_hit[i] += 1;
+                }
+            }
+        }
+        let r = REPS as f64;
+        (run_hit.iter().map(|&x| x as f64 / r).collect(), task_hit.iter().map(|&x| x as f64 / r).collect())
+    }
+}
+
 mod passhatfloor {
     use super::coverage::Rng;
     use super::passhat::{pass_hat_k, TASKS, TRIALS};
@@ -1382,6 +1451,36 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::PassHatCi { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let (run, task) = passhatci::run(seed);
+            let by_k = |v: &[f64]| -> serde_json::Map<String, serde_json::Value> {
+                passhatci::KS.iter().zip(v).map(|(k, x)| (format!("k{k}"), serde_json::json!(x))).collect()
+            };
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "coverage": {"run_bootstrap": by_k(&run), "task_bootstrap": by_k(&task)},
+                "design": {"replications": passhatci::REPS, "bootstrap_resamples": passhatci::BOOT,
+                    "tasks": passhat::TASKS, "attempts_per_task": passhat::TRIALS,
+                    "task_success": "Beta, mean 0.7, concentration 2", "k": passhatci::KS,
+                    "interval": "95% percentile",
+                    "run_bootstrap": "resamples the 8 attempt rounds with replacement",
+                    "task_bootstrap": "resamples tasks with replacement",
+                    "truth": "pool mean of q^k over the drawn per-task success rates"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- pass-hat-ci --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::PassHatFloor { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -1508,6 +1607,13 @@ mod tests {
         let a = passhatattempts::run(7, 4);
         assert_eq!(a, passhatattempts::run(7, 4));
         assert!(a.1 > passhatattempts::run(7, 32).1);
+    }
+
+    #[test]
+    fn passhatci_is_deterministic_and_coverages_are_proportions() {
+        let a = passhatci::run(7);
+        assert_eq!(a, passhatci::run(7));
+        assert!(a.0.iter().chain(a.1.iter()).all(|c| (0.0..=1.0).contains(c)));
     }
 
     #[test]
