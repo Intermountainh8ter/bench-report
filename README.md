@@ -464,3 +464,14 @@ draws at 250 items and 0.833 at 500 items, against 0.5555 at 50 items
 (`/subset_rank/correct_order_n250_gap2`, `/subset_rank/correct_order_n500_gap2`
 and `/subset_rank/correct_order_n50_gap2` in the results file). All
 pre-registered bounds held. Synthetic data only.
+
+## False gains from serving-config flips
+
+`bench-report serving-flip --seed 7 --out results/2199-serving-flip.json`
+simulates one model with accuracy 0.6 under two serving configs, each item
+discordant between them with probability 0.1 in a random direction, so config
+A has no true advantage. Over 4000 replications at 500 items, A shows a gain
+of at least 2 points in 0.0855 of runs and the exact McNemar test flags a
+difference in 0.03775; at 5000 items the gain rate is 0 (`/summary/false_gain_rate_2pt`,
+`/summary/mcnemar_flag_rate_n500` and `/false_gain_rate_by_items/5000` in the
+results file). All pre-registered bounds held. Synthetic data only.

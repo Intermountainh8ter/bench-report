@@ -266,6 +266,14 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// One model under two serving configs with a fixed per-item discordance
+    /// rate: how often config A shows a spurious gain of at least 2 points.
+    ServingFlip {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Draw random item subsets of 50, 100, 250 and 500 from a fixed
     /// 2000-item benchmark and report how often a model pair 2 points apart
     /// keeps the full-benchmark ordering.
@@ -1684,6 +1692,76 @@ mod singlerun {
         #[test]
         fn larger_task_count_lowers_false_wins() {
             assert!(false_win_rate(7, 5000, 200) < false_win_rate(7, 100, 200));
+        }
+    }
+}
+
+mod servingflip {
+    use super::coverage::Rng;
+
+    pub const REPS: usize = 4000;
+    pub const ACC: f64 = 0.6;
+    pub const DISC: f64 = 0.10;
+    pub const GAIN: f64 = 0.02;
+    pub const ITEMS: [usize; 3] = [100, 500, 5000];
+
+    /// Exact two-sided McNemar p-value from discordant counts (b, c).
+    pub fn mcnemar_exact_p(b: usize, c: usize) -> f64 {
+        let n = b + c;
+        if n == 0 {
+            return 1.0;
+        }
+        let mut lf = vec![0.0f64; n + 1];
+        for i in 1..=n {
+            lf[i] = lf[i - 1] + (i as f64).ln();
+        }
+        let k = b.min(c);
+        let mut tail = 0.0;
+        for i in 0..=k {
+            tail += (lf[n] - lf[i] - lf[n - i] - n as f64 * std::f64::consts::LN_2).exp();
+        }
+        (2.0 * tail).min(1.0)
+    }
+
+    /// (false gain rate, McNemar flag rate): one model whose accuracy is ACC
+    /// under both configs; each item is discordant with probability DISC and
+    /// the direction of a discordant item is a fair coin.
+    pub fn run(seed: u64, n: usize, reps: usize) -> (f64, f64) {
+        let mut rng = Rng(seed ^ (n as u64).wrapping_mul(0x9E37_79B9));
+        let (mut gains, mut flags) = (0usize, 0usize);
+        for _ in 0..reps {
+            let (mut b, mut c) = (0usize, 0usize);
+            for _ in 0..n {
+                if rng.unif() < DISC {
+                    if rng.unif() < 0.5 { b += 1 } else { c += 1 }
+                }
+            }
+            if (b as f64 - c as f64) / n as f64 >= GAIN - 1e-12 {
+                gains += 1;
+            }
+            if mcnemar_exact_p(b, c) < 0.05 {
+                flags += 1;
+            }
+        }
+        (gains as f64 / reps as f64, flags as f64 / reps as f64)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn mcnemar_known_values() {
+            assert_eq!(mcnemar_exact_p(0, 0), 1.0);
+            assert!((mcnemar_exact_p(5, 5) - 1.0).abs() < 1e-12);
+            // 0 vs 8: 2 * 0.5^8
+            assert!((mcnemar_exact_p(0, 8) - 2.0 / 256.0).abs() < 1e-12);
+        }
+
+        #[test]
+        fn deterministic_and_shrinks_with_items() {
+            assert_eq!(run(7, 100, 50), run(7, 100, 50));
+            assert!(run(7, 5000, 200).0 < run(7, 100, 200).0);
         }
     }
 }
@@ -3332,6 +3410,41 @@ fn main() -> anyhow::Result<()> {
                     "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
                     "seeds": [seed],
                     "command": format!("cargo run --locked -q -- single-run-gain --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "n/a"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
+        Cmd::ServingFlip { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut gain = serde_json::Map::new();
+            let mut flag = serde_json::Map::new();
+            for n in servingflip::ITEMS {
+                let (g, f) = servingflip::run(seed, n, servingflip::REPS);
+                gain.insert(n.to_string(), serde_json::json!(g));
+                flag.insert(n.to_string(), serde_json::json!(f));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "summary": {
+                    "false_gain_rate_2pt": gain["500"],
+                    "false_gain_rate_2pt_n5000": gain["5000"],
+                    "mcnemar_flag_rate_n500": flag["500"],
+                },
+                "false_gain_rate_by_items": gain,
+                "mcnemar_flag_rate_by_items": flag,
+                "design": {"replications": servingflip::REPS, "accuracy_both_configs": servingflip::ACC,
+                    "discordance": servingflip::DISC, "min_gain": servingflip::GAIN,
+                    "note": "one model, no true difference between configs; each item is discordant with probability discordance and direction is a fair coin; a false gain is A minus B accuracy of at least min_gain; McNemar is exact two-sided at alpha 0.05"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- serving-flip --seed {seed} --out {}", out.display()),
                     "hardware": "cpu",
                     "wall_s": t0.elapsed().as_secs_f64(),
                     "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "n/a"}],

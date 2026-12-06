@@ -507,3 +507,17 @@ Metric: /subset_rank/correct_order_n250_gap2. Expected: between 0.65 and 0.85.
 
 Falsifier: the n=250 fraction below 0.65 or above 0.85, or the n=500 fraction
 not higher than the n=250 fraction, at seed 7.
+
+## 2026-12-06T19:14:50Z serving-flip proposal:700bc940d8f667c74a04bbfe4de42a255640b17a2e44ccd34acd642504338072
+
+Hypothesis: one model with true accuracy 0.6 under both serving configs, each
+item independently discordant between configs with probability 0.10 (direction
+symmetric), shows a measured gain of at least 2 points for config A over B in
+0.04 to 0.14 of 4000 replications at 500 items and below 0.01 at 5000 items;
+the exact McNemar test at alpha 0.05 flags a difference in no more than 0.06
+of replications at 500 items.
+
+Metric: /summary/false_gain_rate_2pt. Expected: between 0.04 and 0.14.
+
+Falsifier: the rate at 500 items outside 0.04 to 0.14, or the 5000-item rate
+at least 0.01, or the McNemar flag rate above 0.06, at seed 7.
