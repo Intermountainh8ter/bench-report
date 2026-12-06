@@ -82,3 +82,18 @@ Metric: /rmse_k4/n4. Expected direction: RMSE between 0.04 and 0.07.
 
 Falsifier: RMSE at n=4 outside 0.04 to 0.07, absolute bias at n=4 of 0.01 or
 more, or RMSE at n=4 below 1.4 times RMSE at n=32.
+
+## 2026-12-06T05:20:08Z pass-hat-floor proposal:893db22d8f8ad3a8524b43773510903758ddbe63623e3da180ef6f0d0f0abe19
+
+Hypothesis: with 40 tasks, 8 trials per task and a constant responder that
+passes each task deterministically (all 8 trials) with task-inclusion
+probability 0.4, mean pass^k of the constant responder stays within 0.02 of
+0.4 at k=4 (and at every k in 1..8), while a stochastic responder with
+per-trial success 0.4 falls to at most 0.05 at k=4; the separation margin of
+0.10 is first exceeded at k=2, over 2000 seeded replications.
+
+Metric: /floor/constant/pass_hat_k4. Expected direction: stays between 0.38
+and 0.42.
+
+Falsifier: mean constant-responder pass^4 outside 0.38 to 0.42, the stochastic
+responder's pass^4 above 0.05, or first separation k other than 2.

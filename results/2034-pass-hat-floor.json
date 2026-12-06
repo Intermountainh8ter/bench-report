@@ -1,0 +1,55 @@
+{
+  "design": {
+    "constant": "each task passed on all trials with probability 0.4, else none",
+    "pass_at_1": 0.4,
+    "replications": 2000,
+    "separation_margin": 0.1,
+    "stochastic": "each trial passes independently with probability 0.4",
+    "tasks": 40,
+    "trials_per_task": 8
+  },
+  "floor": {
+    "constant": {
+      "pass_hat_k": {
+        "k1": 0.3989375000000002,
+        "k2": 0.3989375000000002,
+        "k3": 0.3989375000000002,
+        "k4": 0.3989375000000002,
+        "k5": 0.3989375000000002,
+        "k6": 0.3989375000000002,
+        "k7": 0.3989375000000002,
+        "k8": 0.3989375000000002
+      },
+      "pass_hat_k4": 0.3989375000000002
+    },
+    "first_separation_k": 2,
+    "stochastic": {
+      "pass_hat_k": {
+        "k1": 0.4004343749999994,
+        "k2": 0.16050758928571404,
+        "k3": 0.06438191964285726,
+        "k4": 0.025803750000000104,
+        "k5": 0.010302008928571405,
+        "k6": 0.004076339285714328,
+        "k7": 0.00158749999999999,
+        "k8": 0.0005999999999999998
+      },
+      "pass_hat_k4": 0.025803750000000104
+    }
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- pass-hat-floor --seed 7 --out results/2034-pass-hat-floor.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T05:20:11Z",
+    "wall_s": 0.031260443
+  }
+}

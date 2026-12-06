@@ -136,6 +136,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate seeded 40-task pools and score a deterministic constant
+    /// responder and a stochastic responder of equal pass@1 with the
+    /// tau-bench pass^k estimator over k = 1..8.
+    PassHatFloor {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
 }
 
 fn walk(p: &PathBuf, acc: &mut Vec<PathBuf>) -> anyhow::Result<()> {
@@ -1045,6 +1054,39 @@ mod passhatattempts {
     }
 }
 
+mod passhatfloor {
+    use super::coverage::Rng;
+    use super::passhat::{pass_hat_k, TASKS, TRIALS};
+
+    pub const REPS: usize = 2000;
+    pub const P: f64 = 0.4;
+    pub const KS: usize = 8;
+    pub const MARGIN: f64 = 0.10;
+
+    /// Returns (constant, stochastic) mean pass^k for k = 1..=KS. The constant
+    /// responder passes all trials of a task with probability P and none
+    /// otherwise; the stochastic one passes each trial with probability P.
+    pub fn run(seed: u64) -> (Vec<f64>, Vec<f64>) {
+        let mut rng = Rng(seed ^ 0xF100_F100);
+        let (mut con, mut sto) = (vec![0.0; KS], vec![0.0; KS]);
+        for _ in 0..REPS {
+            let cc: Vec<usize> = (0..TASKS).map(|_| if rng.unif() < P { TRIALS } else { 0 }).collect();
+            let sc: Vec<usize> = (0..TASKS).map(|_| (0..TRIALS).filter(|_| rng.unif() < P).count()).collect();
+            for k in 1..=KS {
+                con[k - 1] += pass_hat_k(&cc, TRIALS, k);
+                sto[k - 1] += pass_hat_k(&sc, TRIALS, k);
+            }
+        }
+        let r = REPS as f64;
+        (con.iter().map(|x| x / r).collect(), sto.iter().map(|x| x / r).collect())
+    }
+
+    /// Smallest k (1-based) whose constant-minus-stochastic gap exceeds MARGIN.
+    pub fn first_separation(con: &[f64], sto: &[f64]) -> Option<usize> {
+        (0..con.len()).find(|&i| con[i] - sto[i] > MARGIN).map(|i| i + 1)
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.command {
@@ -1268,6 +1310,39 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::PassHatFloor { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let (con, sto) = passhatfloor::run(seed);
+            let first = passhatfloor::first_separation(&con, &sto);
+            let by_k = |v: &[f64]| -> serde_json::Map<String, serde_json::Value> {
+                v.iter().enumerate().map(|(i, x)| (format!("k{}", i + 1), serde_json::json!(x))).collect()
+            };
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "floor": {
+                    "constant": {"pass_hat_k4": con[3], "pass_hat_k": by_k(&con)},
+                    "stochastic": {"pass_hat_k4": sto[3], "pass_hat_k": by_k(&sto)},
+                    "first_separation_k": first,
+                },
+                "design": {"replications": passhatfloor::REPS, "tasks": passhat::TASKS,
+                    "trials_per_task": passhat::TRIALS, "pass_at_1": passhatfloor::P,
+                    "constant": "each task passed on all trials with probability 0.4, else none",
+                    "stochastic": "each trial passes independently with probability 0.4",
+                    "separation_margin": passhatfloor::MARGIN},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- pass-hat-floor --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::Dashboard { config, base, out } => render_dashboard(&config, &base, &out)?,
         Cmd::Manifest { paths, out, check } => {
             let fresh = build_manifest(&paths)?;
@@ -1361,6 +1436,20 @@ mod tests {
         let a = passhatattempts::run(7, 4);
         assert_eq!(a, passhatattempts::run(7, 4));
         assert!(a.1 > passhatattempts::run(7, 32).1);
+    }
+
+    #[test]
+    fn passhatfloor_is_deterministic_and_constant_stays_flat() {
+        let a = passhatfloor::run(7);
+        assert_eq!(a, passhatfloor::run(7));
+        assert!(a.0[7] > a.1[7]);
+        assert!(a.0[3] > a.1[3]);
+    }
+
+    #[test]
+    fn passhatfloor_first_separation_picks_first_gap() {
+        assert_eq!(passhatfloor::first_separation(&[0.4, 0.4, 0.4], &[0.4, 0.2, 0.1]), Some(2));
+        assert_eq!(passhatfloor::first_separation(&[0.4], &[0.4]), None);
     }
 
     #[test]

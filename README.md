@@ -96,3 +96,15 @@ crate's result shape.
 ## License
 
 MIT.
+
+## pass^k floor of a constant responder
+
+`bench-report pass-hat-floor --seed 7 --out results/2034-pass-hat-floor.json`
+draws 40 tasks with 8 trials each and scores a deterministic responder that
+passes a task on all trials with probability 0.4, and a stochastic responder
+with per-trial success 0.4, using the tau-bench pass^k estimator over 2000
+replications. At k=4 the constant responder scores 0.3989375000000002 and the
+stochastic one 0.025803750000000104; the first k where they differ by more
+than 0.10 is 2 (`/floor/constant/pass_hat_k4`, `/floor/stochastic/pass_hat_k4`
+and `/floor/first_separation_k` in the results file). All pre-registered
+bounds held. Synthetic data only.
