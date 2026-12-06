@@ -443,3 +443,13 @@ at correlation 0 both need 4200 (ratio 1.0)
 (`/min_n_unpaired/rho_0_6`, `/min_n_paired/rho_0_6` and
 `/n_ratio_unpaired_over_paired/rho_0_6` in the results file). All
 pre-registered bounds held. Synthetic data only.
+
+## Single-run gains between equal systems
+
+`bench-report single-run-gain --seed 7 --out results/2197-single-run-gain.json`
+scores two systems of identical true accuracy 0.6 once each on shared tasks
+(per-task success Beta-distributed, concentration 2) and counts how often
+system A is ahead by at least 2 points over 4000 replications. The false-win
+rate is 0.214 at 500 tasks and 0.00775 at 5000 tasks
+(`/false_win_rate_by_tasks/500` and `/false_win_rate_by_tasks/5000` in the
+results file). All pre-registered bounds held. Synthetic data only.

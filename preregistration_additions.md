@@ -483,3 +483,15 @@ Metric: /n_ratio_unpaired_over_paired/rho_0_6. Expected: between 1.8 and 3.0.
 
 Falsifier: a ratio at rho 0.6 below 1.8 or above 3.0, or a ratio at rho 0
 outside 0.8 to 1.25, at seed 7.
+
+## 2026-12-06T19:01:39Z single-run-gain proposal:c39c3115b763247cf59ad7417f6bcc19193f152b0fe318d8f344a24ba6c29a25
+
+Hypothesis: with two systems of identical true accuracy 0.6 on 500 shared
+tasks (per-task success Beta, concentration 2), a single run per system shows
+system A ahead of system B by at least 2 percentage points in 15 to 30 percent
+of 4000 replications, and the rate falls below 5 percent at 5000 tasks.
+
+Metric: /false_win_rate_by_tasks/500. Expected: about 0.22, between 0.15 and 0.30.
+
+Falsifier: a false-win rate at 500 tasks outside 0.15 to 0.30, or a rate at
+5000 tasks of 0.05 or more, at seed 7.

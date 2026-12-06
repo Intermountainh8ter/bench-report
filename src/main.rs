@@ -257,6 +257,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Score two equal-accuracy systems once each on shared tasks with
+    /// Beta-distributed per-task success and report how often a single run
+    /// shows system A ahead by at least 2 points, per task count.
+    SingleRunGain {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate a judge with sensitivity 0.9 and specificity 0.8 and report
     /// bias and 95% coverage of the raw rate and the Rogan-Gladen estimate.
     RoganGladen {
@@ -1619,6 +1628,54 @@ mod passhatattempts {
         }
         let r = REPS as f64;
         (sum / r, (sq / r).sqrt())
+    }
+}
+
+mod singlerun {
+    use super::coverage::Rng;
+    use super::passhat::beta;
+
+    pub const REPS: usize = 4000;
+    pub const MEAN: f64 = 0.6;
+    pub const CONC: f64 = 2.0;
+    pub const GAIN: f64 = 0.02;
+    pub const TASKS: [usize; 4] = [100, 500, 1000, 5000];
+
+    /// Fraction of replications in which system A's single-run accuracy
+    /// exceeds system B's by at least GAIN; both systems share each task's
+    /// success probability and have identical true accuracy.
+    pub fn false_win_rate(seed: u64, n: usize, reps: usize) -> f64 {
+        let mut rng = Rng(seed ^ (n as u64).wrapping_mul(0x9E37_79B9));
+        let mut wins = 0usize;
+        for _ in 0..reps {
+            let (mut a, mut b) = (0i64, 0i64);
+            for _ in 0..n {
+                let q = beta(&mut rng, MEAN, CONC);
+                a += (rng.unif() < q) as i64;
+                b += (rng.unif() < q) as i64;
+            }
+            if (a - b) as f64 / n as f64 >= GAIN - 1e-12 {
+                wins += 1;
+            }
+        }
+        wins as f64 / reps as f64
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn deterministic_and_in_unit_interval() {
+            let r = false_win_rate(7, 100, 50);
+            assert_eq!(r, false_win_rate(7, 100, 50));
+            assert!((0.0..=1.0).contains(&r));
+        }
+
+        #[test]
+        fn larger_task_count_lowers_false_wins() {
+            assert!(false_win_rate(7, 5000, 200) < false_win_rate(7, 100, 200));
+        }
     }
 }
 
@@ -3240,6 +3297,32 @@ fn main() -> anyhow::Result<()> {
                     "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
                     "seeds": [seed],
                     "command": format!("cargo run --locked -q -- paired-n --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "n/a"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
+        Cmd::SingleRunGain { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut rates = serde_json::Map::new();
+            for n in singlerun::TASKS {
+                rates.insert(n.to_string(), serde_json::json!(singlerun::false_win_rate(seed, n, singlerun::REPS)));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "false_win_rate_by_tasks": rates,
+                "design": {"replications": singlerun::REPS, "true_accuracy_both": singlerun::MEAN,
+                    "concentration": singlerun::CONC, "min_gain": singlerun::GAIN,
+                    "note": "two systems of identical true accuracy share each task's Beta-distributed success probability; one Bernoulli run per system per task; a false win is A minus B accuracy of at least min_gain"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q -- single-run-gain --seed {seed} --out {}", out.display()),
                     "hardware": "cpu",
                     "wall_s": t0.elapsed().as_secs_f64(),
                     "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "n/a"}],
