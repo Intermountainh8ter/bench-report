@@ -57,6 +57,17 @@ zero in at least 80% of 2000 draws. At rate 0.0016 a Wilson interval needs
 `/min_pairs_at_80pct_power_wald/0.0016` in the results file). Synthetic data
 only.
 
+## Top-1 recovery against judge repeats
+
+`bench-report judge-top1 --seed 7 --out results/2032-judge-top1.json`
+simulates picking the best of 10 candidates (true pass rates evenly spaced
+0.30 to 0.70) from binary judge verdicts averaged over 1 to 15 repeats, over
+4000 replications. Going from 5 to 15 repeats lifts top-1 recovery from 0.27025
+to 0.40425 at rho 0 (gain 0.134) and from 0.1745 to 0.23725 at rho 0.75 (gain
+0.06275) (`/top1_gain_n5_to_n15` and `/top1_recovery_by_repeats` in the
+results file). The pre-registered ceiling of 0.05 at rho 0.75 was exceeded, so
+that part of the hypothesis is refuted. Synthetic data only.
+
 ## Why Rust
 
 Every tool in this suite is Rust. A shell `make_report` would have

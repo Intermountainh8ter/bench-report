@@ -56,3 +56,16 @@ paired count between 1000 and 1200.
 
 Falsifier: Wilson minimum paired count at rate 0.0016 below 1000 or above 1200
 on the grid, or the Wald count under twice the Wilson count.
+
+## 2026-12-06T04:58:18Z judge-top1 proposal:5c8c379c30230f685e352dcbf9cf65dafa261e4b33abe526fee58fd311cbd9fb
+
+Hypothesis: with 10 candidates whose true pass rates are evenly spaced from
+0.30 to 0.70 and a judge verdict equal to a persistent per-candidate draw with
+probability rho and a fresh draw otherwise, raising repeats from 5 to 15 lifts
+top-1 recovery by at least 0.08 at rho 0 but by at most 0.05 at rho 0.75, over
+4000 seeded replications.
+
+Metric: /top1_gain_n5_to_n15/rho_0.75. Expected direction: positive, at most
+0.05.
+
+Falsifier: gain at rho 0.75 above 0.05, or gain at rho 0 below 0.08.

@@ -118,6 +118,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate seeded best-of-10 selection from binary judge verdicts
+    /// averaged over 1 to 15 repeats at several within-candidate correlations
+    /// and report how often the truly best candidate is picked.
+    JudgeTop1 {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
 }
 
 fn walk(p: &PathBuf, acc: &mut Vec<PathBuf>) -> anyhow::Result<()> {
@@ -958,6 +967,44 @@ mod flipsizing {
     }
 }
 
+mod judgetop1 {
+    use super::coverage::Rng;
+
+    pub const CANDS: usize = 10;
+    pub const MAX_REPEATS: usize = 15;
+    pub const REPS: usize = 4000;
+    pub const RHOS: [f64; 3] = [0.0, 0.5, 0.75];
+
+    /// True pass rate of candidate `c`: evenly spaced 0.30..0.70.
+    pub fn pass_rate(c: usize) -> f64 {
+        0.30 + 0.40 * c as f64 / (CANDS - 1) as f64
+    }
+
+    /// Share of replications where the highest mean verdict (ties broken
+    /// uniformly) belongs to the truly best candidate, for repeats 1..=MAX_REPEATS.
+    pub fn run(seed: u64, rho: f64) -> Vec<f64> {
+        let mut rng = Rng(seed ^ rho.to_bits());
+        let mut hits = vec![0u32; MAX_REPEATS];
+        for _ in 0..REPS {
+            let z: Vec<bool> = (0..CANDS).map(|c| rng.unif() < pass_rate(c)).collect();
+            let mut sums = [0u32; CANDS];
+            for (r, h) in hits.iter_mut().enumerate() {
+                let _ = r;
+                for c in 0..CANDS {
+                    let v = if rng.unif() < rho { z[c] } else { rng.unif() < pass_rate(c) };
+                    sums[c] += v as u32;
+                }
+                let top = *sums.iter().max().unwrap();
+                let tied: Vec<usize> = (0..CANDS).filter(|&c| sums[c] == top).collect();
+                if tied[rng.below(tied.len())] == CANDS - 1 {
+                    *h += 1;
+                }
+            }
+        }
+        hits.iter().map(|&h| h as f64 / REPS as f64).collect()
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.command {
@@ -1120,6 +1167,37 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::JudgeTop1 { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let (mut top1, mut gain) = (serde_json::Map::new(), serde_json::Map::new());
+            for rho in judgetop1::RHOS {
+                let v = judgetop1::run(seed, rho);
+                let k = format!("rho_{rho}");
+                gain.insert(k.clone(), serde_json::json!(v[14] - v[4]));
+                top1.insert(k, serde_json::json!(v));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "top1_gain_n5_to_n15": gain,
+                "top1_recovery_by_repeats": top1,
+                "design": {"replications": judgetop1::REPS, "candidates": judgetop1::CANDS,
+                    "pass_rates": "evenly spaced 0.30 to 0.70", "repeats": "1 to 15 (index 0 = 1 repeat)",
+                    "verdict": "persistent per-candidate draw with probability rho, fresh draw otherwise",
+                    "ties": "uniform random among tied candidates"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- judge-top1 --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::Dashboard { config, base, out } => render_dashboard(&config, &base, &out)?,
         Cmd::Manifest { paths, out, check } => {
             let fresh = build_manifest(&paths)?;
@@ -1197,6 +1275,15 @@ mod tests {
         let a = flipsizing::run(7, 0.0064);
         assert_eq!(a, flipsizing::run(7, 0.0064));
         assert!(a.0.unwrap() < a.1.unwrap());
+    }
+
+    #[test]
+    fn judgetop1_is_deterministic_and_repeats_help_more_when_independent() {
+        let a = judgetop1::run(7, 0.0);
+        assert_eq!(a, judgetop1::run(7, 0.0));
+        let b = judgetop1::run(7, 0.75);
+        assert!(a[14] - a[4] > b[14] - b[4]);
+        assert!(a[14] > a[0]);
     }
 
     #[test]

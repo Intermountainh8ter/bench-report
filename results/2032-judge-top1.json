@@ -1,0 +1,83 @@
+{
+  "design": {
+    "candidates": 10,
+    "pass_rates": "evenly spaced 0.30 to 0.70",
+    "repeats": "1 to 15 (index 0 = 1 repeat)",
+    "replications": 4000,
+    "ties": "uniform random among tied candidates",
+    "verdict": "persistent per-candidate draw with probability rho, fresh draw otherwise"
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- judge-top1 --seed 7 --out results/2032-judge-top1.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T04:58:40Z",
+    "wall_s": 0.032887486
+  },
+  "top1_gain_n5_to_n15": {
+    "rho_0": 0.134,
+    "rho_0.5": 0.06075,
+    "rho_0.75": 0.06275
+  },
+  "top1_recovery_by_repeats": {
+    "rho_0": [
+      0.1455,
+      0.19575,
+      0.23025,
+      0.25175,
+      0.27025,
+      0.2935,
+      0.3145,
+      0.32725,
+      0.34275,
+      0.356,
+      0.37425,
+      0.37825,
+      0.3915,
+      0.39575,
+      0.40425
+    ],
+    "rho_0.5": [
+      0.14125,
+      0.183,
+      0.204,
+      0.219,
+      0.234,
+      0.23575,
+      0.24125,
+      0.2515,
+      0.259,
+      0.2705,
+      0.26525,
+      0.27775,
+      0.28525,
+      0.28925,
+      0.29475
+    ],
+    "rho_0.75": [
+      0.1445,
+      0.16075,
+      0.16825,
+      0.172,
+      0.1745,
+      0.1875,
+      0.1925,
+      0.201,
+      0.20875,
+      0.21425,
+      0.22525,
+      0.2235,
+      0.2255,
+      0.236,
+      0.23725
+    ]
+  }
+}
