@@ -397,3 +397,15 @@ n=40 it is -0.01021 (`/bias_plugin_n5_k5` and `/bias_plugin_n40_k5` in the
 results file). The unbiased estimator's largest absolute bias on the grid is
 0.00057 (`/max_abs_bias_unbiased`). All pre-registered bounds held. Synthetic
 data only.
+
+## Prediction-powered interval against gold labels alone
+
+`bench-report ppi-labels --seed 7 --out results/2191-ppi-labels.json`
+simulates a judge with sensitivity 0.9 and specificity 0.8 scoring 2000 items
+(true pass rate 0.5) and compares a normal-approximation prediction-powered 95%
+interval with a Wilson interval on the gold labels alone, over 4000
+replications. At 30 gold labels the prediction-powered interval covers 0.935
+and the Wilson interval 0.96225 (`/coverage_by_labels/30/ppi` and
+`/coverage_by_labels/30/wilson` in the results file). The pre-registered claim
+that prediction-powered coverage at 30 labels is below 0.93 is refuted; the
+Wilson bound of at least 0.93 held. Synthetic data only.

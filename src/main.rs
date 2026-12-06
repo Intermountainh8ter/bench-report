@@ -194,6 +194,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate a judge (sensitivity 0.9, specificity 0.8) on 2000 items and
+    /// compare the coverage of a normal-approximation prediction-powered 95%
+    /// interval with a Wilson interval on the gold labels alone.
+    PpiLabels {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate binary judge trials with a per-trial flip probability and
     /// report the smallest odd trial count whose majority vote agrees with the
     /// 51-trial majority in at least 95% of items.
@@ -1634,6 +1643,62 @@ mod passatk {
     }
 }
 
+mod ppilabels {
+    use super::coverage::Rng;
+    use super::passratesmall::wilson_interval;
+
+    pub const REPS: usize = 4000;
+    pub const ITEMS: usize = 2000;
+    pub const PREV: f64 = 0.5;
+    pub const SENS: f64 = 0.9;
+    pub const SPEC: f64 = 0.8;
+    pub const LABELS: [usize; 3] = [30, 60, 120];
+    const Z: f64 = 1.96;
+
+    /// Returns (ppi coverage, wilson coverage, mean ppi half-width, mean wilson half-width).
+    pub fn run(seed: u64, n: usize) -> (f64, f64, f64, f64) {
+        let mut rng = Rng(seed ^ (n as u64).wrapping_mul(0x9E37_79B9));
+        let (mut cp, mut cw, mut hp, mut hw) = (0usize, 0usize, 0.0, 0.0);
+        for _ in 0..REPS {
+            let mut fsum = 0.0;
+            let mut fsq = 0.0;
+            let (mut ysum, mut rs, mut rsq) = (0usize, 0.0, 0.0);
+            for i in 0..ITEMS {
+                let y = rng.unif() < PREV;
+                let f = if y { rng.unif() < SENS } else { rng.unif() >= SPEC };
+                let fv = f as u8 as f64;
+                fsum += fv;
+                fsq += fv * fv;
+                if i < n {
+                    let r = y as u8 as f64 - fv;
+                    ysum += y as usize;
+                    rs += r;
+                    rsq += r * r;
+                }
+            }
+            let nn = ITEMS as f64;
+            let nl = n as f64;
+            let fmean = fsum / nn;
+            let fvar = (fsq - nn * fmean * fmean) / (nn - 1.0);
+            let rmean = rs / nl;
+            let rvar = (rsq - nl * rmean * rmean) / (nl - 1.0);
+            let est = fmean + rmean;
+            let half = Z * (fvar / nn + rvar / nl).sqrt();
+            if (est - PREV).abs() <= half {
+                cp += 1;
+            }
+            hp += half;
+            let (lo, hi) = wilson_interval(ysum, n);
+            if lo <= PREV && PREV <= hi {
+                cw += 1;
+            }
+            hw += (hi - lo) / 2.0;
+        }
+        let r = REPS as f64;
+        (cp as f64 / r, cw as f64 / r, hp / r, hw / r)
+    }
+}
+
 mod rungateflip {
     use super::coverage::Rng;
     use super::passhat::{beta, MEAN};
@@ -2702,6 +2767,37 @@ fn main() -> anyhow::Result<()> {
             }));
             if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
             std::fs::write(&out, serde_json::to_string_pretty(&serde_json::Value::Object(doc))?)?;
+            println!("wrote {}", out.display());
+        }
+        Cmd::PpiLabels { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let (mut cov, mut hw) = (serde_json::Map::new(), serde_json::Map::new());
+            for n in ppilabels::LABELS {
+                let (p, w, hp, hwl) = ppilabels::run(seed, n);
+                cov.insert(n.to_string(), serde_json::json!({"ppi": p, "wilson": w}));
+                hw.insert(n.to_string(), serde_json::json!({"ppi": hp, "wilson": hwl}));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "coverage_by_labels": cov,
+                "mean_half_width_by_labels": hw,
+                "design": {"replications": ppilabels::REPS, "items": ppilabels::ITEMS,
+                    "true_pass_rate": ppilabels::PREV, "judge_sensitivity": ppilabels::SENS,
+                    "judge_specificity": ppilabels::SPEC, "gold_labels": ppilabels::LABELS,
+                    "ppi": "mean judge verdict over all items plus mean (gold - judge) on labelled items, normal approximation, z 1.96",
+                    "wilson": "Wilson 95% interval on gold labels alone"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q -- ppi-labels --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
         Cmd::MajorityVote { seed, out } => {
@@ -3821,6 +3917,14 @@ mod tests {
         for c in a.0.iter().chain(a.1.iter()) {
             assert!((0.0..=1.0).contains(c));
         }
+    }
+
+    #[test]
+    fn ppilabels_is_deterministic_and_coverages_are_proportions() {
+        let a = ppilabels::run(7, 30);
+        assert_eq!(a, ppilabels::run(7, 30));
+        assert!((0.0..=1.0).contains(&a.0) && (0.0..=1.0).contains(&a.1));
+        assert!(a.2 > 0.0 && a.3 > 0.0);
     }
 
     fn tempdir() -> PathBuf {

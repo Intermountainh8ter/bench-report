@@ -433,3 +433,15 @@ Metric: /bias_plugin_n5_k5. Expected: negative, between -0.25 and -0.03.
 
 Falsifier: bias_plugin_n5_k5 at or above -0.03, or the unbiased estimator's
 absolute bias above 0.01 at any n >= k, at seed 7.
+
+## 2026-12-06T18:34:16Z ppi-labels proposal:acbaa5ba9fc2c6fe6b03095032105e3ccc0206351bdb3c8b615a3c840bbfac6f
+
+Hypothesis: with a judge of sensitivity 0.9 and specificity 0.8 on 2000 items
+(true pass rate 0.5), a normal-approximation prediction-powered 95% interval
+has coverage below 0.93 at 30 gold labels, and the labelled-only Wilson
+interval has coverage of at least 0.93 at 30 labels, over 4000 replications.
+
+Metric: /coverage_by_labels/30/ppi. Expected: below 0.93, between 0.85 and 0.93.
+
+Falsifier: PPI coverage at 30 labels of 0.93 or higher, or Wilson coverage
+below 0.93 at 30 labels, at seed 7.

@@ -1,0 +1,59 @@
+{
+  "coverage_by_labels": {
+    "120": {
+      "ppi": 0.9575,
+      "wilson": 0.9455
+    },
+    "30": {
+      "ppi": 0.935,
+      "wilson": 0.96225
+    },
+    "60": {
+      "ppi": 0.94725,
+      "wilson": 0.94375
+    }
+  },
+  "design": {
+    "gold_labels": [
+      30,
+      60,
+      120
+    ],
+    "items": 2000,
+    "judge_sensitivity": 0.9,
+    "judge_specificity": 0.8,
+    "ppi": "mean judge verdict over all items plus mean (gold - judge) on labelled items, normal approximation, z 1.96",
+    "replications": 4000,
+    "true_pass_rate": 0.5,
+    "wilson": "Wilson 95% interval on gold labels alone"
+  },
+  "mean_half_width_by_labels": {
+    "120": {
+      "ppi": 0.07175605618534811,
+      "wilson": 0.0877029807369661
+    },
+    "30": {
+      "ppi": 0.13538272521990458,
+      "wilson": 0.16608452327568687
+    },
+    "60": {
+      "ppi": 0.0984513613258144,
+      "wilson": 0.12164998291008317
+    }
+  },
+  "provenance": {
+    "command": "cargo run --locked -q -- ppi-labels --seed 7 --out results/2191-ppi-labels.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T18:34:42Z",
+    "wall_s": 0.820802828
+  }
+}
