@@ -91,6 +91,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate a seeded binary item stream whose accuracy steps up mid-run
+    /// and report how often a fixed Wald half-width stopping rule stops with
+    /// an interval that excludes the post-drift accuracy.
+    DriftStop {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
 }
 
 fn walk(p: &PathBuf, acc: &mut Vec<PathBuf>) -> anyhow::Result<()> {
@@ -770,6 +779,45 @@ mod coverage {
     }
 }
 
+mod driftstop {
+    use super::coverage::{Rng, Z975};
+
+    pub const RUNS: usize = 2000;
+    pub const BASE: f64 = 0.5;
+    pub const DRIFT_AT: usize = 100;
+    pub const MIN_ITEMS: usize = 30;
+    pub const MAX_ITEMS: usize = 2000;
+    pub const HALF_WIDTH: f64 = 0.05;
+
+    /// Returns (false_stop_rate, stopped_rate, mean_items_at_stop).
+    pub fn run(seed: u64, step: f64) -> (f64, f64, f64) {
+        let mut rng = Rng(seed ^ (step * 1000.0) as u64);
+        let target = BASE + step;
+        let (mut stopped, mut wrong, mut items) = (0usize, 0usize, 0usize);
+        for _ in 0..RUNS {
+            let mut hits = 0u32;
+            for i in 1..=MAX_ITEMS {
+                let acc = if i <= DRIFT_AT { BASE } else { target };
+                hits += (rng.unif() < acc) as u32;
+                if i < MIN_ITEMS {
+                    continue;
+                }
+                let n = i as f64;
+                let p = hits as f64 / n;
+                let h = Z975 * (p * (1.0 - p) / n).sqrt();
+                if h <= HALF_WIDTH {
+                    stopped += 1;
+                    items += i;
+                    wrong += (target < p - h || target > p + h) as usize;
+                    break;
+                }
+            }
+        }
+        let st = stopped.max(1) as f64;
+        (wrong as f64 / RUNS as f64, stopped as f64 / RUNS as f64, items as f64 / st)
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.command {
@@ -838,6 +886,39 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::DriftStop { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let (mut fs, mut sr, mut mi) = (serde_json::Map::new(), serde_json::Map::new(), serde_json::Map::new());
+            for step in [0.0, 0.1, 0.2, 0.3] {
+                let (f, s, m) = driftstop::run(seed, step);
+                let k = format!("{step:.2}");
+                fs.insert(k.clone(), f.into());
+                sr.insert(k.clone(), s.into());
+                mi.insert(k, m.into());
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "false_stop_rate_by_drift": fs,
+                "stopped_rate_by_drift": sr,
+                "mean_items_at_stop_by_drift": mi,
+                "design": {"runs": driftstop::RUNS, "base_accuracy": driftstop::BASE,
+                    "drift_after_item": driftstop::DRIFT_AT, "first_check_item": driftstop::MIN_ITEMS,
+                    "max_items": driftstop::MAX_ITEMS, "stop_half_width": driftstop::HALF_WIDTH,
+                    "nominal": 0.95, "target": "post-drift accuracy; false stop = stopped interval excludes it"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- drift-stop --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded in-process generator (hand-written splitmix64, no new dependency)", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::Dashboard { config, base, out } => render_dashboard(&config, &base, &out)?,
         Cmd::Manifest { paths, out, check } => {
             let fresh = build_manifest(&paths)?;
@@ -892,6 +973,14 @@ mod tests {
         assert!(n0 > 0.9);
         let (n5, _) = coverage::run(7, 0.75);
         assert!(n5 < n0);
+    }
+
+    #[test]
+    fn driftstop_is_deterministic_and_drift_raises_false_stops() {
+        let a = driftstop::run(7, 0.0);
+        assert_eq!(a, driftstop::run(7, 0.0));
+        let b = driftstop::run(7, 0.3);
+        assert!(b.0 > a.0);
     }
 
     #[test]

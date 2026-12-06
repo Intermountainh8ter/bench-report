@@ -28,6 +28,15 @@ the naive interval covers 0.712 and the clustered bootstrap 0.9415; at rho 0
 they cover 0.946 and 0.9415 (`/coverage` in the results file). Synthetic data
 only; it says nothing about any particular judge.
 
+## Stopping under drift
+
+`bench-report drift-stop --seed 7 --out results/2018-drift-false-stop.json`
+simulates a binary item stream with accuracy 0.5 for the first 100 items and
+a step up after that, stopped by a Wald rule (first check at item 30, stop at
+a 95% half-width of at most 0.05). The stopped interval excludes the
+post-drift accuracy in 0.612 of 2000 runs at step 0.20 and 0.0485 at step 0.00
+(`/false_stop_rate_by_drift` in the results file). Synthetic data only.
+
 ## Why Rust
 
 Every tool in this suite is Rust. A shell `make_report` would have

@@ -1,0 +1,45 @@
+{
+  "design": {
+    "base_accuracy": 0.5,
+    "drift_after_item": 100,
+    "first_check_item": 30,
+    "max_items": 2000,
+    "nominal": 0.95,
+    "runs": 2000,
+    "stop_half_width": 0.05,
+    "target": "post-drift accuracy; false stop = stopped interval excludes it"
+  },
+  "false_stop_rate_by_drift": {
+    "0.00": 0.0485,
+    "0.10": 0.166,
+    "0.20": 0.612,
+    "0.30": 0.982
+  },
+  "mean_items_at_stop_by_drift": {
+    "0.00": 383.677,
+    "0.10": 375.3005,
+    "0.20": 352.152,
+    "0.30": 318.472
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- drift-stop --seed 7 --out results/2018-drift-false-stop.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded in-process generator (hand-written splitmix64, no new dependency)"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T04:01:10Z",
+    "wall_s": 0.028854969
+  },
+  "stopped_rate_by_drift": {
+    "0.00": 1.0,
+    "0.10": 1.0,
+    "0.20": 1.0,
+    "0.30": 1.0
+  }
+}

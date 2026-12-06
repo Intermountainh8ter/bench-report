@@ -16,3 +16,17 @@ Metric: /coverage/naive_at_rho_0.5. Expected direction: below 0.85.
 
 Falsifier: naive coverage at rho 0.5 of at least 0.90, or clustered bootstrap
 coverage at rho 0.5 below 0.90.
+
+## 2026-12-06T04:00:52Z drift-false-stop proposal:8b8db5005f3487acec51fd895e3b63644c7368b9dc38b563f22bbd325e7ce580
+
+Hypothesis: with true accuracy 0.5 for the first 100 items then 0.5 plus a
+step (0.20 gives 0.7), a Wald-interval stopping rule (checked from item 30,
+stop when the 95% half-width is at most 0.05) stops with an interval
+excluding the post-drift accuracy in at least 30% of 2000 seeded runs, while
+with no drift (step 0.00, target 0.5) it excludes the target in at most 10%
+of runs.
+
+Metric: /false_stop_rate_by_drift/0.20. Expected direction: at least 0.30.
+Step 0.00 at most 0.10.
+
+Falsifier: false-stop rate at step 0.20 below 0.20, or at step 0.00 above 0.15.
