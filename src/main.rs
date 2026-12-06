@@ -318,6 +318,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// 10 models on an accuracy ladder over items of unequal per-item
+    /// variance: correctly ordered share of model pairs under uniform and
+    /// pilot-then-variance-proportional allocation at equal total runs.
+    AdaptiveAlloc {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Draw random item subsets of 50, 100, 250 and 500 from a fixed
     /// 2000-item benchmark and report how often a model pair 2 points apart
     /// keeps the full-benchmark ordering.
@@ -3723,6 +3732,41 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::AdaptiveAlloc { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut uni = serde_json::Map::new();
+            let mut ada = serde_json::Map::new();
+            let mut gain = serde_json::Map::new();
+            for b in adaptivealloc::BUDGETS {
+                let (u, a) = adaptivealloc::run(seed, b, adaptivealloc::REPS);
+                uni.insert(format!("correct_order_uniform_n{b}"), serde_json::json!(u));
+                ada.insert(format!("correct_order_adaptive_n{b}"), serde_json::json!(a));
+                gain.insert(format!("correct_order_gain_n{b}"), serde_json::json!(a - u));
+            }
+            let mut res = gain;
+            res.extend(uni);
+            res.extend(ada);
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "adaptive_alloc": res,
+                "design": {"replications": adaptivealloc::REPS, "models": adaptivealloc::MODELS,
+                    "items": adaptivealloc::ITEMS, "accuracy_ladder": "0.40 to 0.70 in 10 equal steps",
+                    "item_concentration": 2.0, "pilot_share": 0.2, "budgets_runs_per_model": adaptivealloc::BUDGETS,
+                    "note": "per-item success is Beta(mean = model accuracy, concentration 2) drawn per model and item; uniform spends the budget evenly over items; adaptive spends 20% evenly, then allocates the rest in proportion to the smoothed pilot item variance (c+0.5)/(r+1) times its complement; the model score is the mean of per-item means; a pair is correctly ordered when the estimated order matches the order of the realised mean per-item success; share is over all 45 pairs and replications"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- adaptive-alloc --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "n/a"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::WinnerSet { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -4655,6 +4699,100 @@ mod promptrank {
         fn more_variants_reverse_less_and_no_noise_never_reverses() {
             assert!(run(7, 2, 16, 2000) < run(7, 2, 1, 2000));
             assert_eq!(run(7, 0, 1, 200), 0.0);
+        }
+    }
+}
+
+mod adaptivealloc {
+    use crate::coverage::Rng;
+
+    pub const MODELS: usize = 10;
+    pub const ITEMS: usize = 25;
+    pub const BUDGETS: [usize; 3] = [250, 500, 1000];
+    pub const REPS: usize = 2000;
+
+    /// Split `total` runs over items in proportion to `w` (largest remainder).
+    fn split(total: usize, w: &[f64]) -> Vec<usize> {
+        let sum: f64 = w.iter().sum();
+        let exact: Vec<f64> = w.iter().map(|x| x / sum * total as f64).collect();
+        let mut n: Vec<usize> = exact.iter().map(|e| e.floor() as usize).collect();
+        let mut left = total - n.iter().sum::<usize>();
+        let mut idx: Vec<usize> = (0..w.len()).collect();
+        idx.sort_by(|&a, &b| (exact[b] - n[b] as f64).partial_cmp(&(exact[a] - n[a] as f64)).unwrap().then(a.cmp(&b)));
+        for &i in &idx {
+            if left == 0 { break; }
+            n[i] += 1;
+            left -= 1;
+        }
+        n
+    }
+
+    fn draws(rng: &mut Rng, p: f64, n: usize) -> usize {
+        (0..n).filter(|_| rng.unif() < p).count()
+    }
+
+    /// Returns (uniform, adaptive) correctly ordered share of model pairs.
+    pub fn run(seed: u64, budget: usize, reps: usize) -> (f64, f64) {
+        let mut rng = Rng(seed ^ (budget as u64).wrapping_mul(0x9E37_79B9) ^ 0x4144_4150);
+        let total = budget;
+        let per = total / ITEMS;
+        let pilot = ((0.2 * per as f64).round() as usize).max(1);
+        let (mut cu, mut ca, mut pairs) = (0usize, 0usize, 0usize);
+        for _ in 0..reps {
+            let mut truth = [0.0; MODELS];
+            let mut su = [0.0; MODELS];
+            let mut sa = [0.0; MODELS];
+            for m in 0..MODELS {
+                let acc = 0.40 + 0.30 * m as f64 / (MODELS - 1) as f64;
+                let p: Vec<f64> = (0..ITEMS).map(|_| crate::passhat::beta(&mut rng, acc, 2.0)).collect();
+                truth[m] = p.iter().sum::<f64>() / ITEMS as f64;
+                let mut u = 0.0;
+                for &pi in &p { u += draws(&mut rng, pi, per) as f64 / per as f64; }
+                su[m] = u / ITEMS as f64;
+                let pc: Vec<usize> = p.iter().map(|&pi| draws(&mut rng, pi, pilot)).collect();
+                let w: Vec<f64> = pc.iter().map(|&c| {
+                    let q = (c as f64 + 0.5) / (pilot as f64 + 1.0);
+                    q * (1.0 - q)
+                }).collect();
+                let extra = split(total - pilot * ITEMS, &w);
+                let mut a = 0.0;
+                for i in 0..ITEMS {
+                    let c = pc[i] + draws(&mut rng, p[i], extra[i]);
+                    a += c as f64 / (pilot + extra[i]) as f64;
+                }
+                sa[m] = a / ITEMS as f64;
+            }
+            for i in 0..MODELS {
+                for j in (i + 1)..MODELS {
+                    pairs += 1;
+                    if (truth[j] > truth[i]) == (su[j] > su[i]) { cu += 1; }
+                    if (truth[j] > truth[i]) == (sa[j] > sa[i]) { ca += 1; }
+                }
+            }
+        }
+        (cu as f64 / pairs as f64, ca as f64 / pairs as f64)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn split_sums_to_total() {
+            let n = split(200, &[0.1, 0.2, 0.3, 0.25, 0.05]);
+            assert_eq!(n.iter().sum::<usize>(), 200);
+        }
+
+        #[test]
+        fn deterministic_and_proportions() {
+            let a = run(7, 250, 50);
+            assert_eq!(a, run(7, 250, 50));
+            assert!((0.0..=1.0).contains(&a.0) && (0.0..=1.0).contains(&a.1));
+        }
+
+        #[test]
+        fn more_budget_orders_better() {
+            assert!(run(7, 1000, 200).0 > run(7, 250, 200).0);
         }
     }
 }

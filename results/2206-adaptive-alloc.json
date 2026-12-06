@@ -1,0 +1,42 @@
+{
+  "adaptive_alloc": {
+    "correct_order_adaptive_n1000": 0.9686222222222223,
+    "correct_order_adaptive_n250": 0.9378666666666666,
+    "correct_order_adaptive_n500": 0.9546666666666667,
+    "correct_order_gain_n1000": -0.000888888888888828,
+    "correct_order_gain_n250": 0.0001666666666666483,
+    "correct_order_gain_n500": -0.0019000000000000128,
+    "correct_order_uniform_n1000": 0.9695111111111111,
+    "correct_order_uniform_n250": 0.9377,
+    "correct_order_uniform_n500": 0.9565666666666667
+  },
+  "design": {
+    "accuracy_ladder": "0.40 to 0.70 in 10 equal steps",
+    "budgets_runs_per_model": [
+      250,
+      500,
+      1000
+    ],
+    "item_concentration": 2.0,
+    "items": 25,
+    "models": 10,
+    "note": "per-item success is Beta(mean = model accuracy, concentration 2) drawn per model and item; uniform spends the budget evenly over items; adaptive spends 20% evenly, then allocates the rest in proportion to the smoothed pilot item variance (c+0.5)/(r+1) times its complement; the model score is the mean of per-item means; a pair is correctly ordered when the estimated order matches the order of the realised mean per-item success; share is over all 45 pairs and replications",
+    "pilot_share": 0.2,
+    "replications": 2000
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- adaptive-alloc --seed 7 --out results/2206-adaptive-alloc.json",
+    "data_sources": [
+      {
+        "license": "n/a",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T19:55:25Z",
+    "wall_s": 0.543543874
+  }
+}

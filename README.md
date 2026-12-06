@@ -533,3 +533,15 @@ shift SD of 2 points, scoring on one prompt variant reverses 0.24099 of
 adjacent model pairs and the mean of 16 variants reverses 0.00257
 (`/prompt_rank/reversal_share_v1_sd2` and `/prompt_rank/reversal_share_v16_sd2`
 in the results file). All pre-registered bounds held. Synthetic data only.
+
+## Adaptive allocation against rank recovery
+
+`bench-report adaptive-alloc --seed 7 --out results/2206-adaptive-alloc.json`
+simulates 10 models on an accuracy ladder (0.40 to 0.70) over 25 items with
+Beta-distributed per-item success (concentration 2) and compares the correctly
+ordered share of the 45 model pairs under uniform allocation and under a 20%
+pilot then variance-proportional allocation at equal total runs, over 2000
+replications. At 250 runs per model the shares are 0.9377 uniform and 0.9378667
+adaptive, a gain of 0.0001667 (`/adaptive_alloc/correct_order_gain_n250`); at
+1000 runs the gain is -0.000889 (`/adaptive_alloc/correct_order_gain_n1000`).
+The pre-registered range of -0.01 to 0.03 held. Synthetic data only.

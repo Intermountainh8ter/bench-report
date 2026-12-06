@@ -595,3 +595,18 @@ to 0.28.
 
 Falsifier: a single-variant adjacent reversal share outside 0.20 to 0.28 at SD
 2 points, or a 16-variant share of 0.08 or more at SD 2 points, at seed 7.
+
+## 2026-12-06T19:55:10Z adaptive-alloc proposal:913a8f682c5013ce2e2ee70605921bc65281dfb495d436c2ea4650ac32839ef5
+
+Hypothesis: with 10 models on an accuracy ladder (0.40 to 0.70) over 25 items
+with Beta-distributed per-item success (concentration 2, drawn per model and
+item), a 20% pilot then variance-proportional allocation raises the share of
+correctly ordered model pairs over uniform allocation by less than 0.03 at a
+total budget of 250 runs per model, over 2000 replications, so
+accuracy-measured allocation gains do not carry to rank recovery.
+
+Metric: /adaptive_alloc/correct_order_gain_n250 (adaptive minus uniform
+correct-order share). Expected: between -0.01 and 0.03.
+
+Falsifier: a gain of 0.03 or more, or a loss below -0.01, at 250 runs per
+model at seed 7.
