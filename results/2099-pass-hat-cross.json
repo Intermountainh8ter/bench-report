@@ -1,0 +1,40 @@
+{
+  "design": {
+    "floor": "constant responder passing 0.38 of tasks on every trial, so its pass^k is 0.38 at every k",
+    "k": "1 to 8",
+    "replications": 2000,
+    "task_success": "Beta, mean 0.7, concentration 2",
+    "tasks": 40,
+    "trials": 8
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- pass-hat-cross --seed 7 --out results/2099-pass-hat-cross.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T10:41:46Z",
+    "wall_s": 0.027584937
+  },
+  "summary": {
+    "first_k_model_below_floor": 5,
+    "floor": 0.38,
+    "margin_at_k1": 0.32216874999999945,
+    "model_pass_hat_by_k": {
+      "1": 0.7021687499999995,
+      "2": 0.5621473214285706,
+      "3": 0.47775156250000006,
+      "4": 0.42020089285714224,
+      "5": 0.3778866071428578,
+      "6": 0.34515669642857144,
+      "7": 0.3189031250000004,
+      "8": 0.2972750000000003
+    }
+  }
+}

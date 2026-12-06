@@ -202,3 +202,16 @@ and `/summary/sign_flip_share_by_runs/64` in the results file), a drop of
 0.1085 (`/summary/drop_4_to_64`). The share at 64 runs fell in the
 pre-registered 0.15 to 0.30 range, but the drop exceeded the pre-registered
 0.10 bound, so that part of the hypothesis is refuted. Synthetic data only.
+
+## pass^k against a constant-responder floor
+
+`bench-report pass-hat-cross --seed 7 --out results/2099-pass-hat-cross.json`
+draws 40 tasks with 8 trials each, per-task success Beta-distributed (mean 0.7,
+concentration 2), and compares the mean tau-bench pass^k over 2000
+replications with a constant responder that passes 0.38 of tasks on every
+trial, so its pass^k is 0.38 at every k. The model is 0.3222 above the floor at
+k=1 (`/summary/margin_at_k1`), at 0.42020089285714224 at k=4 and
+0.3778866071428578 at k=5, so the first k below the floor is 5
+(`/summary/first_k_model_below_floor` and `/summary/model_pass_hat_by_k` in
+the results file). The pre-registered range of 5 to 6 held. Synthetic data
+only.

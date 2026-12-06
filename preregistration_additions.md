@@ -211,3 +211,17 @@ and 0.30.
 
 Falsifier: a wrong-sign share at 64 runs below 0.15, or a drop of 0.10 or
 more from 4 runs to 64 runs, at seed 7.
+
+## 2026-12-06T10:41:14Z pass-hat-cross proposal:39e03c989141d9041a316e15e25a5536b80c7e6fd511fbf0a519a09d1f875f3f
+
+Hypothesis: with 40 tasks, 8 trials, per-task success Beta-distributed (mean
+0.7, concentration 2) and a constant floor passing 0.38 of tasks on all
+trials, the mean estimated pass^k of the model falls below the floor at k=5
+or k=6 over 2000 replications, although it exceeds the floor by more than
+0.30 at k=1.
+
+Metric: /summary/first_k_model_below_floor. Expected direction: 5 or 6
+(range 5 to 6).
+
+Falsifier: first_k_model_below_floor of 4 or lower, or 7 or higher or
+absent, at seed 7.
