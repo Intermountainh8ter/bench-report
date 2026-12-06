@@ -215,3 +215,13 @@ k=1 (`/summary/margin_at_k1`), at 0.42020089285714224 at k=4 and
 (`/summary/first_k_model_below_floor` and `/summary/model_pass_hat_by_k` in
 the results file). The pre-registered range of 5 to 6 held. Synthetic data
 only.
+
+## Constant-responder pass^k floor across spread
+
+`bench-report pass-hat-crossgrid --seed 7 --out results/2104-pass-hat-crossgrid.json`
+repeats the constant-responder floor comparison (floor 0.38, per-task mean
+0.7, 40 tasks, 8 trials, 2000 replications) at Beta concentrations 2, 8 and
+32. The first k at which the model's mean pass^k falls below the floor is 5,
+4 and 3 respectively, a gap of 2 between concentration 2 and 32
+(`/summary/first_k_below_floor` and `/summary/crossover_gap_c2_minus_c32` in
+the results file). The pre-registered prediction held. Synthetic data only.

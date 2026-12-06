@@ -170,6 +170,14 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Repeat the constant-responder floor comparison at Beta concentrations
+    /// 2, 8 and 32 and report the first k below the floor for each.
+    PassHatCrossgrid {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate two models on independent seeded Beta task pools and report
     /// the share of replications where the pass^4 gap has the wrong sign as
     /// runs per task grow from 4 to 64.
@@ -1834,6 +1842,42 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::PassHatCrossgrid { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut first = serde_json::Map::new();
+            let mut by_k = serde_json::Map::new();
+            for c in passhatcross::CONCS {
+                let model = passhatcross::run_conc(seed, c);
+                let f = (0..model.len()).find(|&i| model[i] < passhatcross::FLOOR).map(|i| i + 1);
+                first.insert(format!("c{c}"), serde_json::json!(f));
+                by_k.insert(format!("c{c}"), serde_json::json!(model));
+            }
+            let diff = match (first["c2"].as_u64(), first["c32"].as_u64()) {
+                (Some(a), Some(b)) => serde_json::json!(a as i64 - b as i64),
+                _ => serde_json::Value::Null,
+            };
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "summary": {"first_k_below_floor": first, "crossover_gap_c2_minus_c32": diff,
+                    "floor": passhatcross::FLOOR, "model_pass_hat_by_k": by_k},
+                "design": {"replications": passhatcross::REPS, "tasks": passhat::TASKS,
+                    "trials": passhat::TRIALS, "k": "1 to 8", "concentrations": passhatcross::CONCS,
+                    "task_success": "Beta, mean 0.7, concentration 2, 8 or 32",
+                    "floor": "constant responder passing 0.38 of tasks on every trial, so its pass^k is 0.38 at every k"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- pass-hat-crossgrid --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::PassHatRuns { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -2073,15 +2117,21 @@ mod passhatcross {
     pub const CONC: f64 = 2.0;
     pub const FLOOR: f64 = 0.38;
     pub const KMAX: usize = 8;
+    pub const CONCS: [u32; 3] = [2, 8, 32];
 
     /// Mean estimated pass^k of the model for k = 1..=KMAX.
     pub fn run(seed: u64) -> Vec<f64> {
-        let mut rng = Rng(seed ^ 0x2099);
+        run_conc(seed, CONC as u32)
+    }
+
+    /// Same as `run` at Beta concentration `conc`.
+    pub fn run_conc(seed: u64, conc: u32) -> Vec<f64> {
+        let mut rng = Rng(seed ^ 0x2099 ^ if conc == CONC as u32 { 0 } else { (conc as u64).wrapping_mul(0x9E37_79B9) });
         let mut tot = vec![0.0; KMAX];
         for _ in 0..REPS {
             let mut cs = Vec::with_capacity(TASKS);
             for _ in 0..TASKS {
-                let q = beta(&mut rng, MEAN, CONC);
+                let q = beta(&mut rng, MEAN, conc as f64);
                 cs.push((0..TRIALS).filter(|_| rng.unif() < q).count());
             }
             for (i, t) in tot.iter_mut().enumerate() {
@@ -2133,6 +2183,14 @@ mod tests {
     fn pass_hat_cross_is_deterministic_and_falls_with_k() {
         let a = super::passhatcross::run(7);
         assert_eq!(a, super::passhatcross::run(7));
+        assert!(a[0] > a[7]);
+    }
+
+    #[test]
+    fn pass_hat_crossgrid_default_matches_cross_and_is_deterministic() {
+        assert_eq!(super::passhatcross::run_conc(7, 2), super::passhatcross::run(7));
+        let a = super::passhatcross::run_conc(7, 32);
+        assert_eq!(a, super::passhatcross::run_conc(7, 32));
         assert!(a[0] > a[7]);
     }
 

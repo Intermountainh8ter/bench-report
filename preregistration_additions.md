@@ -225,3 +225,18 @@ Metric: /summary/first_k_model_below_floor. Expected direction: 5 or 6
 
 Falsifier: first_k_model_below_floor of 4 or lower, or 7 or higher or
 absent, at seed 7.
+
+## 2026-12-06T11:12:14Z pass-hat-crossgrid proposal:1b6d15638cd24931fb1c32bf875515d3a571ca52a4b391ff01c9864aa5f0388d
+
+Hypothesis: with the constant-responder floor fixed at 0.38 and per-task mean
+success 0.7 (40 tasks, 8 trials, 2000 replications), the first k at which
+mean pass^k falls below the floor is 5 at concentration 2, 4 at concentration
+8 and 3 at concentration 32, so the crossover k is non-increasing in
+concentration and the high-spread pool crosses two k later than the
+low-spread pool.
+
+Metric: /summary/first_k_below_floor/c32. Expected: 3.
+
+Falsifier: first k below the floor at concentration 32 is not 3, or the
+crossover k at concentration 2 is less than 2 above that at concentration 32,
+at seed 7.

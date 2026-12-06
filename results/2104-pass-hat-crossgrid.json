@@ -1,0 +1,71 @@
+{
+  "design": {
+    "concentrations": [
+      2,
+      8,
+      32
+    ],
+    "floor": "constant responder passing 0.38 of tasks on every trial, so its pass^k is 0.38 at every k",
+    "k": "1 to 8",
+    "replications": 2000,
+    "task_success": "Beta, mean 0.7, concentration 2, 8 or 32",
+    "tasks": 40,
+    "trials": 8
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- pass-hat-crossgrid --seed 7 --out results/2104-pass-hat-crossgrid.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T11:12:48Z",
+    "wall_s": 0.059069613
+  },
+  "summary": {
+    "crossover_gap_c2_minus_c32": 2,
+    "first_k_below_floor": {
+      "c2": 5,
+      "c32": 3,
+      "c8": 4
+    },
+    "floor": 0.38,
+    "model_pass_hat_by_k": {
+      "c2": [
+        0.7021687499999995,
+        0.5621473214285706,
+        0.47775156250000006,
+        0.42020089285714224,
+        0.3778866071428578,
+        0.34515669642857144,
+        0.3189031250000004,
+        0.2972750000000003
+      ],
+      "c32": [
+        0.7002437500000007,
+        0.49690669642857155,
+        0.3569437499999999,
+        0.2592973214285716,
+        0.19033348214285742,
+        0.1410785714285714,
+        0.10553124999999978,
+        0.07961250000000009
+      ],
+      "c8": [
+        0.6999125000000005,
+        0.513525,
+        0.3906029017857147,
+        0.3057378571428572,
+        0.24498549107142842,
+        0.20019642857142844,
+        0.1663593750000002,
+        0.14026249999999973
+      ]
+    }
+  }
+}
