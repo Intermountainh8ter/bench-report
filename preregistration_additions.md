@@ -610,3 +610,16 @@ correct-order share). Expected: between -0.01 and 0.03.
 
 Falsifier: a gain of 0.03 or more, or a loss below -0.01, at 250 runs per
 model at seed 7.
+
+## 2026-12-06T20:01:59Z label-ceiling proposal:c51cf2d5efe795ff6899f3bc404e4de1d429db8f76c7f795d9c41e6d0e129076
+
+Hypothesis: with 10 models at true accuracies evenly spaced from 0.90 to 0.98,
+1000 independent items, four-option answers (a wrong model answer matches a
+wrong label with probability 1/3) and a label wrong on a share e of items, the
+correctly ordered share of the 9 adjacent model pairs at e=0.06 is lower than
+at e=0 by 0.005 to 0.05, over 2000 replications at seed 7.
+
+Metric: /rank_accuracy_at_ceiling_margin/drop_n1000_e006. Expected: positive
+drop, between 0.005 and 0.05.
+
+Falsifier: a drop below 0.005 or above 0.05 at 1000 items, e=0.06, at seed 7.

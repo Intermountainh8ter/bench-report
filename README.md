@@ -545,3 +545,13 @@ replications. At 250 runs per model the shares are 0.9377 uniform and 0.9378667
 adaptive, a gain of 0.0001667 (`/adaptive_alloc/correct_order_gain_n250`); at
 1000 runs the gain is -0.000889 (`/adaptive_alloc/correct_order_gain_n1000`).
 The pre-registered range of -0.01 to 0.03 held. Synthetic data only.
+
+## Ranking near the accuracy ceiling under label error
+
+`bench-report label-ceiling --seed 7 --out results/2207-label-ceiling.json`
+simulates 10 models at true accuracies evenly spaced from 0.90 to 0.98 on 1000
+items with four-option answers, where a share e of labels is wrong, over 2000
+replications. The correctly ordered share of the 9 adjacent pairs is 0.80794
+at e=0 and 0.79247 at e=0.06, a drop of 0.01547 (`/rank_accuracy_at_ceiling_margin/correct_order_n1000_e000`,
+`/correct_order_n1000_e006` and `/drop_n1000_e006` in the results file). The
+pre-registered range of 0.005 to 0.05 held. Synthetic data only.

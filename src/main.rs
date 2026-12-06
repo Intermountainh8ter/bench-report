@@ -318,6 +318,14 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// 10 models on a 0.90 to 0.98 accuracy ladder against items whose labels
+    /// are wrong at rate e: correctly ordered share of adjacent model pairs.
+    LabelCeiling {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// 10 models on an accuracy ladder over items of unequal per-item
     /// variance: correctly ordered share of model pairs under uniform and
     /// pilot-then-variance-proportional allocation at equal total runs.
@@ -3732,6 +3740,39 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::LabelCeiling { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut res = serde_json::Map::new();
+            for n in labelceiling::ITEMS {
+                let mut base = 0.0;
+                for (tag, e) in labelceiling::ERRORS {
+                    let r = labelceiling::run(seed, n, e, labelceiling::REPS);
+                    if e == 0.0 { base = r; }
+                    res.insert(format!("correct_order_n{n}_e{tag}"), serde_json::json!(r));
+                    if e > 0.0 { res.insert(format!("drop_n{n}_e{tag}"), serde_json::json!(base - r)); }
+                }
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "rank_accuracy_at_ceiling_margin": res,
+                "design": {"replications": labelceiling::REPS, "models": labelceiling::MODELS,
+                    "items": labelceiling::ITEMS, "accuracy_ladder": "0.90 to 0.98 in 9 equal steps",
+                    "label_error_rates": ["0", "0.02", "0.06", "0.10"],
+                    "note": "four-option answers; each item label is wrong with probability e, shared by all models; a model answers truly correctly with its accuracy; against a wrong label a correct answer scores wrong and a wrong answer scores right with probability 1/3; the score is the count scored right; an adjacent pair is correctly ordered when the higher-ladder model scores strictly higher (a tie counts one half); share is over the 9 adjacent pairs and all replications; drop is the e=0 share minus the share at e"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- label-ceiling --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "n/a"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::AdaptiveAlloc { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -4699,6 +4740,58 @@ mod promptrank {
         fn more_variants_reverse_less_and_no_noise_never_reverses() {
             assert!(run(7, 2, 16, 2000) < run(7, 2, 1, 2000));
             assert_eq!(run(7, 0, 1, 200), 0.0);
+        }
+    }
+}
+
+mod labelceiling {
+    use crate::coverage::Rng;
+
+    pub const MODELS: usize = 10;
+    pub const ITEMS: [usize; 2] = [250, 1000];
+    pub const ERRORS: [(&str, f64); 4] = [("000", 0.0), ("002", 0.02), ("006", 0.06), ("010", 0.10)];
+    pub const REPS: usize = 2000;
+
+    /// Share of adjacent ladder pairs correctly ordered by label-scored counts.
+    pub fn run(seed: u64, items: usize, e: f64, reps: usize) -> f64 {
+        let mut rng = Rng(seed ^ (items as u64).wrapping_mul(0x9E37_79B9) ^ 0x4C43_4C ^ ((e * 1000.0).round() as u64) << 40);
+        let acc: Vec<f64> = (0..MODELS).map(|m| 0.90 + 0.08 * m as f64 / (MODELS - 1) as f64).collect();
+        let mut sum = 0.0;
+        for _ in 0..reps {
+            let mut score = [0usize; MODELS];
+            for _ in 0..items {
+                let bad = rng.unif() < e;
+                for m in 0..MODELS {
+                    let right = rng.unif() < acc[m];
+                    let hit = if bad { !right && rng.unif() < 1.0 / 3.0 } else { right };
+                    if hit { score[m] += 1; }
+                }
+            }
+            for m in 1..MODELS {
+                sum += match score[m].cmp(&score[m - 1]) {
+                    std::cmp::Ordering::Greater => 1.0,
+                    std::cmp::Ordering::Equal => 0.5,
+                    std::cmp::Ordering::Less => 0.0,
+                };
+            }
+        }
+        sum / (reps * (MODELS - 1)) as f64
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn deterministic_and_proportion() {
+            let a = run(7, 100, 0.06, 50);
+            assert_eq!(a, run(7, 100, 0.06, 50));
+            assert!((0.0..=1.0).contains(&a));
+        }
+
+        #[test]
+        fn label_noise_does_not_help() {
+            assert!(run(7, 1000, 0.10, 300) < run(7, 1000, 0.0, 300) + 0.02);
         }
     }
 }
