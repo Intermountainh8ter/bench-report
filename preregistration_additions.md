@@ -495,3 +495,15 @@ Metric: /false_win_rate_by_tasks/500. Expected: about 0.22, between 0.15 and 0.3
 
 Falsifier: a false-win rate at 500 tasks outside 0.15 to 0.30, or a rate at
 5000 tasks of 0.05 or more, at seed 7.
+
+## 2026-12-06T19:09:14Z subset-rank proposal:895f3ba3f619b299c6645bf288df5843e27ad0cac3205b96c5f59fd6aa448f8b
+
+Hypothesis: with item-level correlation 0.5 between two models whose true
+accuracies differ by 2 points on a 2000-item benchmark, random subsets of 250
+items keep the correct ordering in 0.65 to 0.85 of 2000 draws, and subsets of
+500 keep it in a higher fraction than subsets of 250.
+
+Metric: /subset_rank/correct_order_n250_gap2. Expected: between 0.65 and 0.85.
+
+Falsifier: the n=250 fraction below 0.65 or above 0.85, or the n=500 fraction
+not higher than the n=250 fraction, at seed 7.

@@ -266,6 +266,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Draw random item subsets of 50, 100, 250 and 500 from a fixed
+    /// 2000-item benchmark and report how often a model pair 2 points apart
+    /// keeps the full-benchmark ordering.
+    SubsetRank {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate a judge with sensitivity 0.9 and specificity 0.8 and report
     /// bias and 95% coverage of the raw rate and the Rogan-Gladen estimate.
     RoganGladen {
@@ -3332,6 +3341,33 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::SubsetRank { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut m = serde_json::Map::new();
+            for n in subsetrank::SIZES {
+                m.insert(format!("correct_order_n{n}_gap2"), serde_json::json!(subsetrank::correct_order(seed, n, subsetrank::REPS)));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "subset_rank": m,
+                "design": {"replications": subsetrank::REPS, "items": subsetrank::ITEMS,
+                    "subset_sizes": subsetrank::SIZES, "accuracy_a": subsetrank::PA, "accuracy_b": subsetrank::PB,
+                    "item_correlation": subsetrank::RHO,
+                    "note": "one fixed benchmark with exact totals 1200 and 1160 correct, phi near item_correlation; random subsets without replacement; correct order means A strictly ahead of B on the subset, ties count as incorrect"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q -- subset-rank --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "n/a"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::RoganGladen { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -4035,6 +4071,81 @@ mod kappagap {
             kap += k;
         }
         (raw / REPS as f64, kap / REPS as f64)
+    }
+}
+
+mod subsetrank {
+    use crate::coverage::Rng;
+
+    pub const ITEMS: usize = 2000;
+    pub const SIZES: [usize; 4] = [50, 100, 250, 500];
+    pub const REPS: usize = 2000;
+    pub const PA: f64 = 0.60;
+    pub const PB: f64 = 0.58;
+    pub const RHO: f64 = 0.5;
+
+    /// Fixed full benchmark: per-item (a_correct, b_correct) with exact
+    /// totals PA*ITEMS and PB*ITEMS and phi correlation close to RHO.
+    pub fn benchmark() -> Vec<(bool, bool)> {
+        let (qa, qb) = (1.0 - PA, 1.0 - PB);
+        let p11 = PA * PB + RHO * (PA * qa * PB * qb).sqrt();
+        let n11 = (p11 * ITEMS as f64).round() as usize;
+        let ta = (PA * ITEMS as f64).round() as usize;
+        let tb = (PB * ITEMS as f64).round() as usize;
+        let (n10, n01) = (ta - n11, tb - n11);
+        let mut v = Vec::with_capacity(ITEMS);
+        v.extend(std::iter::repeat((true, true)).take(n11));
+        v.extend(std::iter::repeat((true, false)).take(n10));
+        v.extend(std::iter::repeat((false, true)).take(n01));
+        v.resize(ITEMS, (false, false));
+        v
+    }
+
+    /// Fraction of random without-replacement subsets of size n whose
+    /// strict ordering of A over B matches the full benchmark (A ahead).
+    pub fn correct_order(seed: u64, n: usize, reps: usize) -> f64 {
+        let bench = benchmark();
+        let mut rng = Rng(seed ^ (n as u64).wrapping_mul(0x9E37_79B9));
+        let mut idx: Vec<usize> = (0..bench.len()).collect();
+        let mut ok = 0usize;
+        for _ in 0..reps {
+            let (mut a, mut b) = (0i64, 0i64);
+            for i in 0..n {
+                let j = i + rng.below(idx.len() - i);
+                idx.swap(i, j);
+                let (x, y) = bench[idx[i]];
+                a += x as i64;
+                b += y as i64;
+            }
+            if a > b {
+                ok += 1;
+            }
+        }
+        ok as f64 / reps as f64
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn benchmark_has_exact_totals_and_gap() {
+            let b = benchmark();
+            assert_eq!(b.len(), ITEMS);
+            assert_eq!(b.iter().filter(|x| x.0).count(), 1200);
+            assert_eq!(b.iter().filter(|x| x.1).count(), 1160);
+        }
+
+        #[test]
+        fn deterministic_and_improves_with_subset_size() {
+            assert_eq!(correct_order(7, 250, 300), correct_order(7, 250, 300));
+            assert!(correct_order(7, 500, 1000) > correct_order(7, 50, 1000));
+        }
+
+        #[test]
+        fn full_size_subset_always_correct() {
+            assert_eq!(correct_order(7, ITEMS, 20), 1.0);
+        }
     }
 }
 

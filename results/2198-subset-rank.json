@@ -1,0 +1,37 @@
+{
+  "design": {
+    "accuracy_a": 0.6,
+    "accuracy_b": 0.58,
+    "item_correlation": 0.5,
+    "items": 2000,
+    "note": "one fixed benchmark with exact totals 1200 and 1160 correct, phi near item_correlation; random subsets without replacement; correct order means A strictly ahead of B on the subset, ties count as incorrect",
+    "replications": 2000,
+    "subset_sizes": [
+      50,
+      100,
+      250,
+      500
+    ]
+  },
+  "provenance": {
+    "command": "cargo run --locked -q -- subset-rank --seed 7 --out results/2198-subset-rank.json",
+    "data_sources": [
+      {
+        "license": "n/a",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T19:10:04Z",
+    "wall_s": 0.174031413
+  },
+  "subset_rank": {
+    "correct_order_n100_gap2": 0.6275,
+    "correct_order_n250_gap2": 0.729,
+    "correct_order_n500_gap2": 0.833,
+    "correct_order_n50_gap2": 0.5555
+  }
+}

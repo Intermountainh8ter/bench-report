@@ -453,3 +453,14 @@ system A is ahead by at least 2 points over 4000 replications. The false-win
 rate is 0.214 at 500 tasks and 0.00775 at 5000 tasks
 (`/false_win_rate_by_tasks/500` and `/false_win_rate_by_tasks/5000` in the
 results file). All pre-registered bounds held. Synthetic data only.
+
+## Rank agreement of random item subsets
+
+`bench-report subset-rank --seed 7 --out results/2198-subset-rank.json`
+fixes one 2000-item benchmark where model A scores 0.60 and model B 0.58
+(item-level correlation 0.5) and draws 2000 random subsets per size. A strictly
+ahead of B on the subset, matching the full benchmark, happens in 0.729 of
+draws at 250 items and 0.833 at 500 items, against 0.5555 at 50 items
+(`/subset_rank/correct_order_n250_gap2`, `/subset_rank/correct_order_n500_gap2`
+and `/subset_rank/correct_order_n50_gap2` in the results file). All
+pre-registered bounds held. Synthetic data only.
