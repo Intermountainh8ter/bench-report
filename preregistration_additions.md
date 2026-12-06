@@ -97,3 +97,17 @@ and 0.42.
 
 Falsifier: mean constant-responder pass^4 outside 0.38 to 0.42, the stochastic
 responder's pass^4 above 0.05, or first separation k other than 2.
+
+## 2026-12-06T05:24:05Z pass-hat-corr proposal:88f67732694f036db0944d4ba0d35bdbecc625b620555b1c6d2bb9037b742f5a
+
+Hypothesis: with 40 tasks, 8 attempts per task, every task at success
+probability 0.7 and attempts copying a per-task latent bit with probability
+rho, the mean gap between the tau-bench pass^k estimate and p^k from the
+pool's observed mean at k=4 is between 0.10 and 0.16 at rho 0.5 and within
+0.02 of zero at rho 0, over 2000 seeded replications.
+
+Metric: /gap_by_correlation/rho_0.5/k_4/mean_gap. Expected direction: mean
+gap between 0.10 and 0.16.
+
+Falsifier: gap at rho 0.5, k=4 outside 0.10 to 0.16, or absolute gap at rho 0,
+k=4 of 0.02 or more.

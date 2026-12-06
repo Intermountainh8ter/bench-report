@@ -108,3 +108,13 @@ stochastic one 0.025803750000000104; the first k where they differ by more
 than 0.10 is 2 (`/floor/constant/pass_hat_k4`, `/floor/stochastic/pass_hat_k4`
 and `/floor/first_separation_k` in the results file). All pre-registered
 bounds held. Synthetic data only.
+## pass^k gap against within-task attempt correlation
+
+`bench-report pass-hat-corr --seed 7 --out results/2035-pass-hat-corr.json`
+draws 40 tasks with 8 attempts each, every task at success probability 0.7,
+where each attempt copies a per-task latent bit with probability rho, and
+reports the mean gap between the tau-bench pass^k estimate and p^k from the
+pool's observed mean over 2000 replications. At k=4 the gap is 0.12624 at rho
+0.5 and -0.00243 at rho 0 (`/gap_by_correlation/rho_0.5/k_4/mean_gap` and
+`/gap_by_correlation/rho_0/k_4/mean_gap` in the results file). All
+pre-registered bounds held. Synthetic data only.

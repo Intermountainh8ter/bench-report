@@ -1,0 +1,137 @@
+{
+  "design": {
+    "attempt": "copies the per-task latent bit with probability rho, else a fresh draw at 0.7",
+    "gap": "tau-bench pass^k minus p^k from the pool's observed mean",
+    "replications": 2000,
+    "rho": [
+      0.0,
+      0.25,
+      0.5,
+      0.75
+    ],
+    "task_success": 0.7,
+    "tasks": 40,
+    "trials_per_task": 8
+  },
+  "gap_by_correlation": {
+    "rho_0": {
+      "k_1": {
+        "mean_gap": 0.0
+      },
+      "k_2": {
+        "mean_gap": -0.0008360588727677829
+      },
+      "k_3": {
+        "mean_gap": -0.0017449054827008504
+      },
+      "k_4": {
+        "mean_gap": -0.0024299485366958006
+      },
+      "k_5": {
+        "mean_gap": -0.0028241946656545553
+      },
+      "k_6": {
+        "mean_gap": -0.002958704967867099
+      },
+      "k_7": {
+        "mean_gap": -0.002896404488966879
+      },
+      "k_8": {
+        "mean_gap": -0.0027074211850001057
+      }
+    },
+    "rho_0.25": {
+      "k_1": {
+        "mean_gap": 0.0
+      },
+      "k_2": {
+        "mean_gap": 0.012084552176339372
+      },
+      "k_3": {
+        "mean_gap": 0.024055198464529873
+      },
+      "k_4": {
+        "mean_gap": 0.03209745136793675
+      },
+      "k_5": {
+        "mean_gap": 0.03589097467996958
+      },
+      "k_6": {
+        "mean_gap": 0.036317589556626485
+      },
+      "k_7": {
+        "mean_gap": 0.03447946306059569
+      },
+      "k_8": {
+        "mean_gap": 0.03132927866489071
+      }
+    },
+    "rho_0.5": {
+      "k_1": {
+        "mean_gap": 0.0
+      },
+      "k_2": {
+        "mean_gap": 0.05135051409040185
+      },
+      "k_3": {
+        "mean_gap": 0.09726293481663296
+      },
+      "k_4": {
+        "mean_gap": 0.12624046488225804
+      },
+      "k_5": {
+        "mean_gap": 0.1398930133941431
+      },
+      "k_6": {
+        "mean_gap": 0.1425308451434175
+      },
+      "k_7": {
+        "mean_gap": 0.13810704869572762
+      },
+      "k_8": {
+        "mean_gap": 0.12956806043749497
+      }
+    },
+    "rho_0.75": {
+      "k_1": {
+        "mean_gap": 0.0
+      },
+      "k_2": {
+        "mean_gap": 0.11446009974888394
+      },
+      "k_3": {
+        "mean_gap": 0.20529598944745736
+      },
+      "k_4": {
+        "mean_gap": 0.2628250546488289
+      },
+      "k_5": {
+        "mean_gap": 0.2949668692059594
+      },
+      "k_6": {
+        "mean_gap": 0.3096267833940478
+      },
+      "k_7": {
+        "mean_gap": 0.3126230427587687
+      },
+      "k_8": {
+        "mean_gap": 0.3079976309976739
+      }
+    }
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- pass-hat-corr --seed 7 --out results/2035-pass-hat-corr.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T05:24:23Z",
+    "wall_s": 0.054605422
+  }
+}

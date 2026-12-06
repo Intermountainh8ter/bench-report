@@ -145,6 +145,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate seeded 40-task pools of equal per-task success whose attempts
+    /// share a latent per-task bit with copy probability rho, and report the
+    /// gap between tau-bench pass^k and p^k from the observed mean.
+    PassHatCorr {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
 }
 
 fn walk(p: &PathBuf, acc: &mut Vec<PathBuf>) -> anyhow::Result<()> {
@@ -1054,6 +1063,38 @@ mod passhatattempts {
     }
 }
 
+mod passhatcorr {
+    use super::coverage::Rng;
+    use super::passhat::{pass_hat_k, TASKS, TRIALS};
+
+    pub const REPS: usize = 2000;
+    pub const P: f64 = 0.7;
+    pub const KS: usize = 8;
+    pub const RHOS: [f64; 4] = [0.0, 0.25, 0.5, 0.75];
+
+    /// Mean over replications of (pass^k estimate - p^k from the pool's
+    /// observed mean) for k = 1..=KS. Each task draws a latent bit with
+    /// probability P; each attempt copies it with probability rho and is a
+    /// fresh draw with probability P otherwise.
+    pub fn run(seed: u64, rho: f64) -> Vec<f64> {
+        let mut rng = Rng(seed ^ 0xC0DE_C0DE ^ (rho * 1000.0) as u64);
+        let mut gap = vec![0.0; KS];
+        for _ in 0..REPS {
+            let cs: Vec<usize> = (0..TASKS)
+                .map(|_| {
+                    let z = rng.unif() < P;
+                    (0..TRIALS).filter(|_| if rng.unif() < rho { z } else { rng.unif() < P }).count()
+                })
+                .collect();
+            let pbar = cs.iter().sum::<usize>() as f64 / (TASKS * TRIALS) as f64;
+            for k in 1..=KS {
+                gap[k - 1] += pass_hat_k(&cs, TRIALS, k) - pbar.powi(k as i32);
+            }
+        }
+        gap.iter().map(|x| x / REPS as f64).collect()
+    }
+}
+
 mod passhatfloor {
     use super::coverage::Rng;
     use super::passhat::{pass_hat_k, TASKS, TRIALS};
@@ -1310,6 +1351,37 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::PassHatCorr { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut gaps = serde_json::Map::new();
+            for rho in passhatcorr::RHOS {
+                let g = passhatcorr::run(seed, rho);
+                let by_k: serde_json::Map<String, serde_json::Value> = g.iter().enumerate()
+                    .map(|(i, x)| (format!("k_{}", i + 1), serde_json::json!({"mean_gap": x}))).collect();
+                gaps.insert(format!("rho_{rho}"), serde_json::Value::Object(by_k));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "gap_by_correlation": gaps,
+                "design": {"replications": passhatcorr::REPS, "tasks": passhat::TASKS,
+                    "trials_per_task": passhat::TRIALS, "task_success": passhatcorr::P,
+                    "rho": passhatcorr::RHOS,
+                    "attempt": "copies the per-task latent bit with probability rho, else a fresh draw at 0.7",
+                    "gap": "tau-bench pass^k minus p^k from the pool's observed mean"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- pass-hat-corr --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::PassHatFloor { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -1444,6 +1516,13 @@ mod tests {
         assert_eq!(a, passhatfloor::run(7));
         assert!(a.0[7] > a.1[7]);
         assert!(a.0[3] > a.1[3]);
+    }
+
+    #[test]
+    fn passhatcorr_is_deterministic_and_gap_grows_with_rho() {
+        let a = passhatcorr::run(7, 0.5);
+        assert_eq!(a, passhatcorr::run(7, 0.5));
+        assert!(a[3] > passhatcorr::run(7, 0.0)[3]);
     }
 
     #[test]
