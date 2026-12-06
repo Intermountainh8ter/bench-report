@@ -521,3 +521,19 @@ Metric: /summary/false_gain_rate_2pt. Expected: between 0.04 and 0.14.
 
 Falsifier: the rate at 500 items outside 0.04 to 0.14, or the 5000-item rate
 at least 0.01, or the McNemar flag rate above 0.06, at seed 7.
+
+## 2026-12-06T19:19:44Z winner-set proposal:c12450353615358b7c0888daa39f74252c53b63e82b44ce3bf52d2293f1c32cb
+
+Hypothesis: with 10 models at true accuracy 0.60 to 0.69 in steps of 0.01 on
+shared items with pairwise outcome correlation 0.5, a 95% paired-bootstrap
+max-statistic winner set has a mean size of 3 to 7 models at 1000 items, falls
+with item count, holds the true best model in at least 0.93 of 1000
+replications at every item count, and has a mean size of at least 8 at 200
+items.
+
+Metric: /winner_set/mean_set_size_n1000. Expected: between 3 and 7, larger
+than at 4000 items.
+
+Falsifier: mean set size at 1000 items outside 3 to 7, or inclusion of the
+true best below 0.93 at any item count, or set size at 200 items below 8, at
+seed 7.

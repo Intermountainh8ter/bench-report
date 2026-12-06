@@ -274,6 +274,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Ten models on an accuracy ladder over shared items: size of the
+    /// 95% paired-bootstrap max-statistic winner set and inclusion of the
+    /// true best model, by item count.
+    WinnerSet {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Draw random item subsets of 50, 100, 250 and 500 from a fixed
     /// 2000-item benchmark and report how often a model pair 2 points apart
     /// keeps the full-benchmark ordering.
@@ -1692,6 +1701,135 @@ mod singlerun {
         #[test]
         fn larger_task_count_lowers_false_wins() {
             assert!(false_win_rate(7, 5000, 200) < false_win_rate(7, 100, 200));
+        }
+    }
+}
+
+mod winnerset {
+    use super::coverage::Rng;
+
+    pub const MODELS: usize = 10;
+    pub const REPS: usize = 1000;
+    pub const BOOT: usize = 200;
+    pub const RHO: f64 = 0.5;
+    pub const ITEMS: [usize; 3] = [200, 1000, 4000];
+
+    fn acc(m: usize) -> f64 {
+        0.60 + 0.01 * m as f64
+    }
+
+    /// One bitmask per item: bit m set when model m is correct. With
+    /// probability RHO an item is "shared" (all models read one uniform, so
+    /// outcomes are comonotone); otherwise each model draws independently.
+    /// Pairwise outcome correlation is close to RHO for near-equal accuracies.
+    fn draw(rng: &mut Rng, n: usize) -> Vec<u16> {
+        (0..n)
+            .map(|_| {
+                let shared = rng.unif() < RHO;
+                let u = rng.unif();
+                let mut mask = 0u16;
+                for m in 0..MODELS {
+                    let v = if shared { u } else { rng.unif() };
+                    if v < acc(m) {
+                        mask |= 1 << m;
+                    }
+                }
+                mask
+            })
+            .collect()
+    }
+
+    fn counts(items: &[u16]) -> [i64; MODELS] {
+        let mut c = [0i64; MODELS];
+        for &x in items {
+            for m in 0..MODELS {
+                c[m] += ((x >> m) & 1) as i64;
+            }
+        }
+        c
+    }
+
+    /// Winner-set membership for one draw. Critical value c is the 95%
+    /// quantile over bootstrap resamples of the largest centred pairwise
+    /// accuracy difference; model m is in the set when no model beats it by
+    /// more than c.
+    pub fn winner_set(rng: &mut Rng, items: &[u16]) -> [bool; MODELS] {
+        let n = items.len();
+        let base = counts(items);
+        let mut maxes = Vec::with_capacity(BOOT);
+        for _ in 0..BOOT {
+            let mut c = [0i64; MODELS];
+            for _ in 0..n {
+                let x = items[rng.below(n)];
+                for m in 0..MODELS {
+                    c[m] += ((x >> m) & 1) as i64;
+                }
+            }
+            let mut mx = f64::MIN;
+            for j in 0..MODELS {
+                for m in 0..MODELS {
+                    if j != m {
+                        let d = ((c[j] - c[m]) - (base[j] - base[m])) as f64 / n as f64;
+                        if d > mx {
+                            mx = d;
+                        }
+                    }
+                }
+            }
+            maxes.push(mx);
+        }
+        maxes.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let crit = maxes[((BOOT as f64 * 0.95).ceil() as usize - 1).min(BOOT - 1)];
+        let mut set = [false; MODELS];
+        for m in 0..MODELS {
+            let worst = (0..MODELS).filter(|&j| j != m).map(|j| (base[j] - base[m]) as f64 / n as f64).fold(f64::MIN, f64::max);
+            set[m] = worst <= crit + 1e-12;
+        }
+        set
+    }
+
+    /// (mean set size, fraction of replications containing the true best).
+    pub fn run(seed: u64, n: usize, reps: usize) -> (f64, f64) {
+        let mut rng = Rng(seed ^ (n as u64).wrapping_mul(0x9E37_79B9));
+        let (mut size, mut hit) = (0usize, 0usize);
+        for _ in 0..reps {
+            let items = draw(&mut rng, n);
+            let set = winner_set(&mut rng, &items);
+            size += set.iter().filter(|&&b| b).count();
+            if set[MODELS - 1] {
+                hit += 1;
+            }
+        }
+        (size as f64 / reps as f64, hit as f64 / reps as f64)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn deterministic_and_shrinks_with_items() {
+            assert_eq!(run(7, 200, 10), run(7, 200, 10));
+            assert!(run(7, 4000, 10).0 < run(7, 200, 10).0);
+        }
+
+        #[test]
+        fn set_is_never_empty_and_pairwise_correlation_is_near_rho() {
+            let mut rng = Rng(3);
+            let items = draw(&mut rng, 20000);
+            let set = winner_set(&mut rng, &items);
+            assert!(set.iter().any(|&b| b));
+            let c = counts(&items);
+            let (mut sa, mut sb, mut sab) = (0f64, 0f64, 0f64);
+            for &x in &items {
+                let (a, b) = (((x >> 4) & 1) as f64, ((x >> 5) & 1) as f64);
+                sa += a; sb += b; sab += a * b;
+            }
+            let n = items.len() as f64;
+            let (pa, pb) = (sa / n, sb / n);
+            let phi = (sab / n - pa * pb) / (pa * (1.0 - pa) * pb * (1.0 - pb)).sqrt();
+            assert!((phi - RHO).abs() < 0.05, "phi {phi}");
+            assert!(c[9] > c[0]);
         }
     }
 }
@@ -3410,6 +3548,37 @@ fn main() -> anyhow::Result<()> {
                     "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
                     "seeds": [seed],
                     "command": format!("cargo run --locked -q -- single-run-gain --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "n/a"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
+        Cmd::WinnerSet { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut size = serde_json::Map::new();
+            let mut incl = serde_json::Map::new();
+            for n in winnerset::ITEMS {
+                let (sz, hit) = winnerset::run(seed, n, winnerset::REPS);
+                size.insert(format!("mean_set_size_n{n}"), serde_json::json!(sz));
+                incl.insert(format!("best_inclusion_n{n}"), serde_json::json!(hit));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "winner_set": size,
+                "best_inclusion": incl,
+                "design": {"replications": winnerset::REPS, "bootstrap_resamples": winnerset::BOOT,
+                    "models": winnerset::MODELS, "accuracy_ladder": "0.60 to 0.69 in steps of 0.01",
+                    "outcome_correlation": winnerset::RHO, "item_counts": winnerset::ITEMS,
+                    "note": "each item is shared with probability outcome_correlation (all models read one uniform) else independent; critical value is the 95% quantile of the largest centred pairwise accuracy difference over paired bootstrap resamples; model m is in the set when no model beats it by more than the critical value; inclusion is for the true best model (0.69)"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- winner-set --seed {seed} --out {}", out.display()),
                     "hardware": "cpu",
                     "wall_s": t0.elapsed().as_secs_f64(),
                     "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "n/a"}],

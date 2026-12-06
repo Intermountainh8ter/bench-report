@@ -1,0 +1,40 @@
+{
+  "best_inclusion": {
+    "best_inclusion_n1000": 1.0,
+    "best_inclusion_n200": 1.0,
+    "best_inclusion_n4000": 1.0
+  },
+  "design": {
+    "accuracy_ladder": "0.60 to 0.69 in steps of 0.01",
+    "bootstrap_resamples": 200,
+    "item_counts": [
+      200,
+      1000,
+      4000
+    ],
+    "models": 10,
+    "note": "each item is shared with probability outcome_correlation (all models read one uniform) else independent; critical value is the 95% quantile of the largest centred pairwise accuracy difference over paired bootstrap resamples; model m is in the set when no model beats it by more than the critical value; inclusion is for the true best model (0.69)",
+    "outcome_correlation": 0.5,
+    "replications": 1000
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- winner-set --seed 7 --out results/2200-winner-set.json",
+    "data_sources": [
+      {
+        "license": "n/a",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T19:20:51Z",
+    "wall_s": 11.78790166
+  },
+  "winner_set": {
+    "mean_set_size_n1000": 5.192,
+    "mean_set_size_n200": 9.106,
+    "mean_set_size_n4000": 2.972
+  }
+}

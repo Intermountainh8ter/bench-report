@@ -475,3 +475,16 @@ of at least 2 points in 0.0855 of runs and the exact McNemar test flags a
 difference in 0.03775; at 5000 items the gain rate is 0 (`/summary/false_gain_rate_2pt`,
 `/summary/mcnemar_flag_rate_n500` and `/false_gain_rate_by_items/5000` in the
 results file). All pre-registered bounds held. Synthetic data only.
+
+## Winner-set size under a paired bootstrap
+
+`bench-report winner-set --seed 7 --out results/2200-winner-set.json`
+simulates 10 models with true accuracy 0.60 to 0.69 in steps of 0.01 on shared
+items (pairwise outcome correlation about 0.5) and builds a 95% paired-bootstrap
+max-statistic winner set over 1000 replications. The mean set size is 9.106 at
+200 items, 5.192 at 1000 items and 2.972 at 4000 items
+(`/winner_set/mean_set_size_n200`, `/winner_set/mean_set_size_n1000` and
+`/winner_set/mean_set_size_n4000` in the results file). The true best model was
+in the set in 1.0 of replications at every item count
+(`/best_inclusion/best_inclusion_n1000`). All pre-registered bounds held.
+Synthetic data only.
