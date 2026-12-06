@@ -185,6 +185,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate seeded Beta task pools and report the bias of the plug-in
+    /// pass@k and the unbiased pass@k estimator against the pool's true mean
+    /// of 1-(1-p)^k over a grid of samples per task n and k.
+    PassAtK {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate binary judge trials with a per-trial flip probability and
     /// report the smallest odd trial count whose majority vote agrees with the
     /// 51-trial majority in at least 95% of items.
@@ -1577,6 +1586,54 @@ mod passhatattempts {
     }
 }
 
+mod passatk {
+    use super::coverage::Rng;
+    use super::passhat::beta;
+
+    pub const REPS: usize = 4000;
+    pub const TASKS: usize = 100;
+    pub const MEAN: f64 = 0.3;
+    pub const CONC: f64 = 2.0;
+    pub const NS: [usize; 4] = [5, 10, 20, 40];
+    pub const KS: [usize; 3] = [1, 2, 5];
+
+    /// Chen et al. unbiased pass@k for one task: 1 - C(n-c,k)/C(n,k).
+    pub fn unbiased(c: usize, n: usize, k: usize) -> f64 {
+        if n - c < k {
+            return 1.0;
+        }
+        let mut r = 1.0;
+        for j in 0..k {
+            r *= (n - c - j) as f64 / (n - j) as f64;
+        }
+        1.0 - r
+    }
+
+    pub fn plugin(c: usize, n: usize, k: usize) -> f64 {
+        1.0 - (1.0 - c as f64 / n as f64).powi(k as i32)
+    }
+
+    /// Returns (mean bias plug-in, mean bias unbiased) over REPS pools; the
+    /// truth is the pool mean of 1-(1-q)^k over the drawn per-task rates.
+    pub fn run(seed: u64, n: usize, k: usize) -> (f64, f64) {
+        let mut rng = Rng(seed ^ (n as u64).wrapping_mul(0x9E37_79B9) ^ (k as u64).wrapping_mul(0x85EB_CA6B));
+        let (mut bp, mut bu) = (0.0, 0.0);
+        for _ in 0..REPS {
+            let (mut truth, mut p, mut u) = (0.0, 0.0, 0.0);
+            for _ in 0..TASKS {
+                let q = beta(&mut rng, MEAN, CONC);
+                truth += 1.0 - (1.0 - q).powi(k as i32);
+                let c = (0..n).filter(|_| rng.unif() < q).count();
+                p += plugin(c, n, k);
+                u += unbiased(c, n, k);
+            }
+            bp += (p - truth) / TASKS as f64;
+            bu += (u - truth) / TASKS as f64;
+        }
+        (bp / REPS as f64, bu / REPS as f64)
+    }
+}
+
 mod rungateflip {
     use super::coverage::Rng;
     use super::passhat::{beta, MEAN};
@@ -2613,6 +2670,40 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::PassAtK { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut doc = serde_json::Map::new();
+            let (mut plug, mut unb) = (serde_json::Map::new(), serde_json::Map::new());
+            let mut max_unbiased_abs: f64 = 0.0;
+            for n in passatk::NS {
+                for k in passatk::KS {
+                    let (bp, bu) = passatk::run(seed, n, k);
+                    doc.insert(format!("bias_plugin_n{n}_k{k}"), serde_json::json!(bp));
+                    doc.insert(format!("bias_unbiased_n{n}_k{k}"), serde_json::json!(bu));
+                    plug.insert(format!("n{n}_k{k}"), serde_json::json!(bp));
+                    unb.insert(format!("n{n}_k{k}"), serde_json::json!(bu));
+                    max_unbiased_abs = max_unbiased_abs.max(bu.abs());
+                }
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            doc.insert("max_abs_bias_unbiased".into(), serde_json::json!(max_unbiased_abs));
+            doc.insert("design".into(), serde_json::json!({"replications": passatk::REPS, "tasks": passatk::TASKS,
+                "task_success": "Beta, mean 0.3, concentration 2", "n_grid": passatk::NS, "k_grid": passatk::KS,
+                "truth": "pool mean of 1-(1-q)^k over the drawn per-task success rates",
+                "plugin": "1-(1-c/n)^k", "unbiased": "1-C(n-c,k)/C(n,k)"}));
+            doc.insert("provenance".into(), serde_json::json!({
+                "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                "seeds": [seed],
+                "command": format!("cargo run --locked -q --release -- pass-at-k --seed {seed} --out {}", out.display()),
+                "hardware": "cpu",
+                "wall_s": t0.elapsed().as_secs_f64(),
+                "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+            }));
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&serde_json::Value::Object(doc))?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::MajorityVote { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -3608,6 +3699,15 @@ mod tests {
         let a = passhatattempts::run(7, 4);
         assert_eq!(a, passhatattempts::run(7, 4));
         assert!(a.1 > passhatattempts::run(7, 32).1);
+    }
+
+    #[test]
+    fn passatk_unbiased_formula_and_plugin_understates() {
+        assert!((passatk::unbiased(1, 5, 5) - 1.0 + 0.0).abs() < 1e-12 || passatk::unbiased(1, 5, 5) == 1.0 - 0.0);
+        assert!((passatk::unbiased(2, 4, 2) - (1.0 - 1.0 / 6.0)).abs() < 1e-12);
+        let a = passatk::run(7, 5, 5);
+        assert_eq!(a, passatk::run(7, 5, 5));
+        assert!(a.0 < 0.0 && a.0 < a.1.abs());
     }
 
     #[test]

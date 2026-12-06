@@ -420,3 +420,16 @@ Metric: /winner_bias_mean_n10. Expected: positive, between 0.02 and 0.05.
 
 Falsifier: mean winner bias below 0.02 or above 0.05 at N=10 and 200 items, or
 the winner being the true best in 40% or more of replications, at seed 7.
+
+## 2026-12-06T18:25:00Z pass-at-k proposal:457f47f4425d0b43a2456bea436bb942bf9f1e356721345c534077ae687d9916
+
+Hypothesis: with per-task success Beta-distributed (mean 0.3, concentration 2),
+100 tasks and 4000 replications, the plug-in pass@5 at n=5 samples per task has
+a mean bias below -0.03 (understates), shrinking in magnitude as n grows to 40,
+while the Chen et al. unbiased estimator has absolute mean bias at most 0.01 at
+every n >= k.
+
+Metric: /bias_plugin_n5_k5. Expected: negative, between -0.25 and -0.03.
+
+Falsifier: bias_plugin_n5_k5 at or above -0.03, or the unbiased estimator's
+absolute bias above 0.01 at any n >= k, at seed 7.

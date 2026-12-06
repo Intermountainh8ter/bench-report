@@ -385,3 +385,15 @@ bias is 0.03959625 and the winner is the true best in 0.35175 of replications;
 at 1000 items the bias is 0.01110525 (`/winner_bias_mean_n10`,
 `/winner_is_true_best_n10` and `/winner_bias_mean_n10_items1000` in the
 results file). All pre-registered bounds held. Synthetic data only.
+
+## pass@k estimator bias against samples per task
+
+`bench-report pass-at-k --seed 7 --out results/2189-pass-at-k-bias.json`
+draws 100 tasks with Beta-distributed per-task success (mean 0.3,
+concentration 2) and compares the plug-in 1-(1-c/n)^k with the Chen et al.
+unbiased estimator against the pool's true mean of 1-(1-p)^k over 4000
+replications. At n=5 samples per task the plug-in pass@5 bias is -0.08152; at
+n=40 it is -0.01021 (`/bias_plugin_n5_k5` and `/bias_plugin_n40_k5` in the
+results file). The unbiased estimator's largest absolute bias on the grid is
+0.00057 (`/max_abs_bias_unbiased`). All pre-registered bounds held. Synthetic
+data only.
