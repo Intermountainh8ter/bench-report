@@ -278,3 +278,12 @@ the threshold at the pool pass rate the gate flips in 0.159 of pools
 pre-registered 0.05 ceiling (`/gate_verdict/flip_fraction_by_threshold_offset`).
 Both parts of the hypothesis are refuted. The worst case in the grid is a
 threshold 0.025 below the pool pass rate, at 0.5. Synthetic data only.
+## Release-gate flips against whole-agent runs
+
+`bench-report run-gate-flip --seed 7 --out results/2163-run-gate-flip.json`
+draws 100 tasks with Beta-distributed per-task success (mean 0.7,
+concentration 2) and a gate that passes when the k-run average pass rate is at
+least the pool mean minus 0.02. Two independent k-run averages on the same pool
+give opposite verdicts in 0.4175 of 2000 pools at k=1, 0.104 at k=9 and 0.027
+at k=16 (`/verdict_flip/share_at_k` in the results file). All pre-registered
+bounds held. Synthetic data only.

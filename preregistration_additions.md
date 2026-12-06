@@ -300,3 +300,16 @@ Metric: /gate_verdict/flip_fraction_at_threshold. Expected: at least 0.30
 Falsifier: gate flip fraction at the threshold equal to the pool pass rate
 below 0.064, or still at or above 0.05 with the threshold 0.05 below the pool
 pass rate, at seed 7.
+
+## 2026-12-06T16:19:30Z run-gate-flip proposal:9b99df7636af869a15cea84bab5a6e9b7fc5992988d547b68157d5630cc4d295
+
+Hypothesis: with 100 tasks, per-task success Beta-distributed (mean 0.70,
+concentration 2) and a gate threshold 0.02 below the pool mean, two
+independent single-run scorings give opposite gate verdicts in at least 0.30
+of 2000 pools, and two independent 9-run averages in at most 0.25.
+
+Metric: /verdict_flip/share_at_k/9. Expected: at most 0.25 (range 0.05 to
+0.25), falling monotonically in k.
+
+Falsifier: the flip share at k=9 exceeds 0.25, or the share at k=1 is below
+0.30, or the share is not non-increasing in k beyond 0.02 of seeded noise.

@@ -161,6 +161,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate a fixed Beta task pool scored over k independent whole-agent
+    /// runs and report how often two independent k-run averages give opposite
+    /// release-gate verdicts, for k from 1 to 16.
+    RunGateFlip {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate two equal systems on Beta task pools and report how often a
     /// pooled Beta-posterior interval non-overlap rule and an item-clustered
     /// bootstrap non-overlap rule call them different, by trials per task.
@@ -1360,6 +1369,59 @@ mod passhatattempts {
     }
 }
 
+mod rungateflip {
+    use super::coverage::Rng;
+    use super::passhat::{beta, MEAN};
+
+    pub const REPS: usize = 2000;
+    pub const TASKS: usize = 100;
+    pub const CONC: f64 = 2.0;
+    pub const MARGIN: f64 = 0.02;
+    pub const KS: [usize; 6] = [1, 2, 4, 9, 12, 16];
+
+    /// One whole-agent run: every task attempted once; returns the pass rate.
+    fn run_score(rng: &mut Rng, qs: &[f64]) -> f64 {
+        qs.iter().filter(|&&q| rng.unif() < q).count() as f64 / qs.len() as f64
+    }
+
+    fn avg_score(rng: &mut Rng, qs: &[f64], k: usize) -> f64 {
+        (0..k).map(|_| run_score(rng, qs)).sum::<f64>() / k as f64
+    }
+
+    /// Share of pools where two independent k-run averages disagree on the
+    /// gate "average >= pool mean - MARGIN".
+    pub fn run(seed: u64, k: usize) -> f64 {
+        let mut rng = Rng(seed ^ (k as u64).wrapping_mul(0x5851_F42D) ^ 0x6A7E);
+        let mut flips = 0usize;
+        for _ in 0..REPS {
+            let qs: Vec<f64> = (0..TASKS).map(|_| beta(&mut rng, MEAN, CONC)).collect();
+            let thr = qs.iter().sum::<f64>() / TASKS as f64 - MARGIN;
+            let a = avg_score(&mut rng, &qs, k) >= thr;
+            let b = avg_score(&mut rng, &qs, k) >= thr;
+            if a != b {
+                flips += 1;
+            }
+        }
+        flips as f64 / REPS as f64
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn deterministic_and_bounded() {
+            assert_eq!(run(7, 2), run(7, 2));
+            assert!((0.0..=1.0).contains(&run(7, 1)));
+        }
+
+        #[test]
+        fn more_runs_flip_less() {
+            assert!(run(7, 1) > run(7, 16));
+        }
+    }
+}
+
 mod passhatwidth {
     use super::coverage::Rng;
     use super::passhat::{beta, pass_hat_k, MEAN};
@@ -1949,6 +2011,34 @@ fn main() -> anyhow::Result<()> {
                     "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
                     "seeds": [seed],
                     "command": format!("cargo run --locked -q --release -- pass-hat-attempts --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
+        Cmd::RunGateFlip { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut share = serde_json::Map::new();
+            for k in rungateflip::KS {
+                share.insert(k.to_string(), serde_json::json!(rungateflip::run(seed, k)));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "verdict_flip": {"share_at_k": share},
+                "design": {"replications": rungateflip::REPS, "tasks": rungateflip::TASKS,
+                    "task_success": "Beta, mean 0.7, concentration 2",
+                    "run": "one whole-agent run attempts every task once; score is the pass rate",
+                    "gate": "k-run average >= pool mean of per-task success - 0.02",
+                    "k": rungateflip::KS},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- run-gate-flip --seed {seed} --out {}", out.display()),
                     "hardware": "cpu",
                     "wall_s": t0.elapsed().as_secs_f64(),
                     "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],

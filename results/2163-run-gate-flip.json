@@ -1,0 +1,42 @@
+{
+  "design": {
+    "gate": "k-run average >= pool mean of per-task success - 0.02",
+    "k": [
+      1,
+      2,
+      4,
+      9,
+      12,
+      16
+    ],
+    "replications": 2000,
+    "run": "one whole-agent run attempts every task once; score is the pass rate",
+    "task_success": "Beta, mean 0.7, concentration 2",
+    "tasks": 100
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- run-gate-flip --seed 7 --out results/2163-run-gate-flip.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T16:19:43Z",
+    "wall_s": 0.239543658
+  },
+  "verdict_flip": {
+    "share_at_k": {
+      "1": 0.4175,
+      "12": 0.0575,
+      "16": 0.027,
+      "2": 0.346,
+      "4": 0.2535,
+      "9": 0.104
+    }
+  }
+}
