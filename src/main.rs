@@ -91,6 +91,14 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Coverage of the item-clustered percentile bootstrap against an
+    /// item-level t interval for repeated binary judge verdicts at few items.
+    JudgeRepeatSmall {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate a seeded binary item stream whose accuracy steps up mid-run
     /// and report how often a fixed Wald half-width stopping rule stops with
     /// an interval that excludes the post-drift accuracy.
@@ -954,6 +962,74 @@ mod coverage {
     }
 }
 
+mod judgerepeatsmall {
+    use super::coverage::{Rng, BOOT, MU, REPEATS, REPS};
+
+    pub const ITEMS: [usize; 3] = [10, 20, 50];
+    pub const RHOS: [f64; 2] = [0.0, 0.5];
+
+    /// Two-sided 95% Student t quantile for n-1 degrees of freedom.
+    pub fn t975(n: usize) -> f64 {
+        match n {
+            10 => 2.262157,
+            20 => 2.093024,
+            50 => 2.009575,
+            _ => unreachable!(),
+        }
+    }
+
+    pub fn draw(rng: &mut Rng, n: usize, rho: f64) -> Vec<u32> {
+        (0..n)
+            .map(|_| {
+                let z = rng.unif() < MU;
+                (0..REPEATS)
+                    .map(|_| (if rng.unif() < rho { z } else { rng.unif() < MU }) as u32)
+                    .sum()
+            })
+            .collect()
+    }
+
+    pub fn t_covers(counts: &[u32]) -> bool {
+        let n = counts.len() as f64;
+        let m: Vec<f64> = counts.iter().map(|&c| c as f64 / REPEATS as f64).collect();
+        let mean = m.iter().sum::<f64>() / n;
+        let var = m.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1.0);
+        let h = t975(counts.len()) * (var / n).sqrt();
+        mean - h <= MU && MU <= mean + h
+    }
+
+    pub fn boot_covers(rng: &mut Rng, counts: &[u32]) -> bool {
+        let n = counts.len();
+        let mut means: Vec<f64> = (0..BOOT)
+            .map(|_| {
+                let s: u32 = (0..n).map(|_| counts[rng.below(n)]).sum();
+                s as f64 / (n * REPEATS) as f64
+            })
+            .collect();
+        means.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let lo = means[(0.025 * BOOT as f64) as usize];
+        let hi = means[(0.975 * BOOT as f64) as usize - 1];
+        lo <= MU && MU <= hi
+    }
+
+    /// (item-level t coverage, percentile bootstrap coverage).
+    pub fn run(seed: u64, n: usize, rho: f64) -> (f64, f64) {
+        let mut rng = Rng(seed ^ ((rho * 1000.0) as u64) ^ ((n as u64) << 20));
+        let (mut a, mut b) = (0usize, 0usize);
+        for _ in 0..REPS {
+            let c = draw(&mut rng, n, rho);
+            a += t_covers(&c) as usize;
+            b += boot_covers(&mut rng, &c) as usize;
+        }
+        (a as f64 / REPS as f64, b as f64 / REPS as f64)
+    }
+
+    /// Effective independent ratings per item from the design effect 1+(m-1)rho.
+    pub fn effective_ratings(rho: f64) -> f64 {
+        REPEATS as f64 / (1.0 + (REPEATS as f64 - 1.0) * rho)
+    }
+}
+
 mod driftstop {
     use super::coverage::{Rng, Z975};
 
@@ -1770,6 +1846,43 @@ fn main() -> anyhow::Result<()> {
                     "hardware": "cpu",
                     "wall_s": t0.elapsed().as_secs_f64(),
                     "data_sources": [{"url": "synthetic: seeded in-process generator (hand-written splitmix64, no new dependency)", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
+        Cmd::JudgeRepeatSmall { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut by_items = serde_json::Map::new();
+            for n in judgerepeatsmall::ITEMS {
+                let mut per_rho = serde_json::Map::new();
+                for rho in judgerepeatsmall::RHOS {
+                    let (t, b) = judgerepeatsmall::run(seed, n, rho);
+                    per_rho.insert(format!("rho_{rho}"), serde_json::json!({
+                        "item_t": t,
+                        "percentile_bootstrap": b,
+                        "effective_ratings_per_10_repeats": judgerepeatsmall::effective_ratings(rho),
+                    }));
+                }
+                by_items.insert(format!("n{n}"), per_rho.into());
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "coverage": {"by_items": by_items},
+                "design": {"items": judgerepeatsmall::ITEMS, "repeats": coverage::REPEATS,
+                    "replications": coverage::REPS, "bootstrap_resamples": coverage::BOOT,
+                    "true_mean": coverage::MU, "nominal": 0.95,
+                    "item_t": "t interval on per-item mean verdicts, n-1 df",
+                    "effective_ratings": "repeats / (1 + (repeats - 1) * rho)"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- judge-repeat-small --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
                 },
             });
             if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
@@ -2739,6 +2852,14 @@ mod tests {
         assert!(n0 > 0.9);
         let (n5, _) = coverage::run(7, 0.75);
         assert!(n5 < n0);
+    }
+
+    #[test]
+    fn judge_repeat_small_is_deterministic_and_effective_ratings_match() {
+        let a = judgerepeatsmall::run(7, 10, 0.5);
+        assert_eq!(a, judgerepeatsmall::run(7, 10, 0.5));
+        assert!((judgerepeatsmall::effective_ratings(0.5) - 10.0 / 5.5).abs() < 1e-12);
+        assert_eq!(judgerepeatsmall::effective_ratings(0.0), 10.0);
     }
 
     #[test]

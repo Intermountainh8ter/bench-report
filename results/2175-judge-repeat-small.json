@@ -1,0 +1,71 @@
+{
+  "coverage": {
+    "by_items": {
+      "n10": {
+        "rho_0": {
+          "effective_ratings_per_10_repeats": 10.0,
+          "item_t": 0.9555,
+          "percentile_bootstrap": 0.911
+        },
+        "rho_0.5": {
+          "effective_ratings_per_10_repeats": 1.8181818181818181,
+          "item_t": 0.945,
+          "percentile_bootstrap": 0.9125
+        }
+      },
+      "n20": {
+        "rho_0": {
+          "effective_ratings_per_10_repeats": 10.0,
+          "item_t": 0.942,
+          "percentile_bootstrap": 0.9165
+        },
+        "rho_0.5": {
+          "effective_ratings_per_10_repeats": 1.8181818181818181,
+          "item_t": 0.951,
+          "percentile_bootstrap": 0.9335
+        }
+      },
+      "n50": {
+        "rho_0": {
+          "effective_ratings_per_10_repeats": 10.0,
+          "item_t": 0.955,
+          "percentile_bootstrap": 0.9475
+        },
+        "rho_0.5": {
+          "effective_ratings_per_10_repeats": 1.8181818181818181,
+          "item_t": 0.9465,
+          "percentile_bootstrap": 0.9345
+        }
+      }
+    }
+  },
+  "design": {
+    "bootstrap_resamples": 200,
+    "effective_ratings": "repeats / (1 + (repeats - 1) * rho)",
+    "item_t": "t interval on per-item mean verdicts, n-1 df",
+    "items": [
+      10,
+      20,
+      50
+    ],
+    "nominal": 0.95,
+    "repeats": 10,
+    "replications": 2000,
+    "true_mean": 0.5
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- judge-repeat-small --seed 7 --out results/2175-judge-repeat-small.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T17:16:16Z",
+    "wall_s": 0.608721259
+  }
+}

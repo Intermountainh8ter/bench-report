@@ -313,3 +313,16 @@ Metric: /verdict_flip/share_at_k/9. Expected: at most 0.25 (range 0.05 to
 
 Falsifier: the flip share at k=9 exceeds 0.25, or the share at k=1 is below
 0.30, or the share is not non-increasing in k beyond 0.02 of seeded noise.
+
+## 2026-12-06T17:16:09Z judge-repeat-small proposal:0bdb040aa11a8f89dabc43330c9620e4dd3522f6ba6c67bc2c8408b72468d7d9
+
+Hypothesis: at 10 items, 10 repeats and within-item correlation rho 0.5, the
+item-clustered percentile bootstrap (200 resamples) covers the true mean in at
+most 0.92 of 2000 replications, while an item-level t interval (t quantile, 9
+df) covers at least 0.93.
+
+Metric: /coverage/by_items/n10/rho_0.5/item_t. Expected: at least 0.93 (range
+0.93 to 1.0); percentile bootstrap at most 0.92.
+
+Falsifier: item-level t coverage below 0.93, or percentile bootstrap coverage
+above 0.92, at 10 items and rho 0.5, at seed 7.

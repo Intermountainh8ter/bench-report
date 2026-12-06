@@ -287,3 +287,15 @@ least the pool mean minus 0.02. Two independent k-run averages on the same pool
 give opposite verdicts in 0.4175 of 2000 pools at k=1, 0.104 at k=9 and 0.027
 at k=16 (`/verdict_flip/share_at_k` in the results file). All pre-registered
 bounds held. Synthetic data only.
+
+## Coverage of repeated judge verdicts at few items
+
+`bench-report judge-repeat-small --seed 7 --out results/2175-judge-repeat-small.json`
+repeats the judge-repeat design (10 verdicts per item, true mean 0.5, 2000
+replications) at 10, 20 and 50 items and compares an item-clustered percentile
+bootstrap (200 resamples) with a t interval on per-item means. At 10 items and
+rho 0.5 the t interval covers 0.945 and the bootstrap 0.9125 (`/coverage/by_items/n10/rho_0.5/item_t`
+and `/coverage/by_items/n10/rho_0.5/percentile_bootstrap` in the results
+file). The design effect gives 1.8181818181818181 effective ratings per 10
+repeats at rho 0.5 (`/coverage/by_items/n10/rho_0.5/effective_ratings_per_10_repeats`).
+Both pre-registered bounds held. Synthetic data only.
