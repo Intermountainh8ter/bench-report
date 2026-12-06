@@ -125,3 +125,18 @@ Metric: /coverage/run_bootstrap/k4. Expected direction: below 0.85 (range
 
 Falsifier: run-level bootstrap coverage at k=4 of 0.85 or higher, or
 task-cluster bootstrap coverage at k=4 below 0.90, at seed 7.
+
+## 2026-12-06T05:32:47Z audit-alloc proposal:f4da2cae4a2d70735c578bfe353aca09591c66a9fffc39409d06fbbf967b3596
+
+Hypothesis: with 200 prompts of 4 candidates each, a noisy judge selecting one
+candidate per prompt and a fixed audit of 40 selections (drawn with
+replacement), a difference estimator (judge-implied rate plus
+inverse-probability-weighted audit residual) has lower RMSE against the
+realised selected-success rate under close-margin-enriched allocation
+(probability proportional to 1 minus judge margin, floored at 0.1) than under
+uniform allocation, over 4000 seeded replications.
+
+Metric: /allocation/enriched_minus_uniform_rmse. Expected direction: negative,
+between -0.02 and -0.0005.
+
+Falsifier: enriched_minus_uniform_rmse of -0.0005 or higher at seed 7.

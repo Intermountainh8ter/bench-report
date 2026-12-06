@@ -130,3 +130,16 @@ a task-cluster bootstrap 0.9985; at k=8 they cover 0.4785 and 0.9935
 (`/coverage/run_bootstrap/k4`, `/coverage/task_bootstrap/k4` and the k8 leaves
 in the results file). Both pre-registered bounds held; the task-cluster
 interval is conservative, not exact. Synthetic data only.
+
+## Allocating a fixed audit of judge-selected answers
+
+`bench-report audit-alloc --seed 7 --out results/2037-audit-alloc.json`
+simulates 200 prompts with 4 candidates each, a noisy judge that selects one
+candidate per prompt, and an audit of 40 selections drawn uniformly or
+enriched toward small judge margins, scored by the RMSE of an
+inverse-probability-weighted corrected success rate over 4000 replications.
+Uniform allocation gives an RMSE of 0.078594983940915 and enriched allocation
+0.08370974898767702, a difference of 0.005114765046762018
+(`/allocation/uniform_rmse`, `/allocation/enriched_rmse` and
+`/allocation/enriched_minus_uniform_rmse` in the results file). The
+pre-registered direction (enriched lower) is refuted. Synthetic data only.

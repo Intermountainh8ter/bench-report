@@ -127,6 +127,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate seeded judge-selected best-of-4 over 200 prompts and compare
+    /// uniform and close-margin-enriched allocation of a 40-label audit by
+    /// RMSE of the inverse-probability-weighted corrected success rate.
+    AuditAlloc {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate seeded Beta task pools with n attempts per task and report
     /// bias and RMSE of the combinatorial pass^4 estimate against the pool's
     /// true mean of p^4.
@@ -1041,6 +1050,73 @@ mod judgetop1 {
     }
 }
 
+mod auditalloc {
+    use super::coverage::Rng;
+
+    pub const PROMPTS: usize = 200;
+    pub const CANDS: usize = 4;
+    pub const AUDIT: usize = 40;
+    pub const REPS: usize = 4000;
+    pub const NOISE: f64 = 0.3;
+    pub const FLOOR: f64 = 0.1;
+
+    fn normal(rng: &mut Rng) -> f64 {
+        let u = rng.unif().max(1e-300);
+        (-2.0 * u.ln()).sqrt() * (std::f64::consts::TAU * rng.unif()).cos()
+    }
+
+    /// Returns the RMSE of the corrected selected-success rate against the
+    /// realised rate, as (uniform, enriched).
+    pub fn run(seed: u64) -> (f64, f64) {
+        let mut rng = Rng(seed ^ 0xA0D1_7A11);
+        let (mut su, mut se) = (0.0, 0.0);
+        for _ in 0..REPS {
+            let mut y = Vec::with_capacity(PROMPTS);
+            let mut yhat = Vec::with_capacity(PROMPTS);
+            let mut w = Vec::with_capacity(PROMPTS);
+            for _ in 0..PROMPTS {
+                let mut sc: Vec<(f64, f64)> = (0..CANDS)
+                    .map(|_| {
+                        let s = (rng.unif() + rng.unif()) / 2.0;
+                        (s + NOISE * normal(&mut rng), s)
+                    })
+                    .collect();
+                sc.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
+                let margin = sc[0].0 - sc[1].0;
+                y.push(if rng.unif() < sc[0].1 { 1.0 } else { 0.0 });
+                yhat.push(sc[0].0.clamp(0.0, 1.0));
+                w.push((1.0 - margin).max(FLOOR));
+            }
+            let truth = y.iter().sum::<f64>() / PROMPTS as f64;
+            let base = yhat.iter().sum::<f64>() / PROMPTS as f64;
+            let wsum: f64 = w.iter().sum();
+            let est = |rng: &mut Rng, probs: &[f64]| -> f64 {
+                let mut tot = 0.0;
+                for _ in 0..AUDIT {
+                    let mut u = rng.unif();
+                    let mut i = PROMPTS - 1;
+                    for (j, p) in probs.iter().enumerate() {
+                        if u < *p {
+                            i = j;
+                            break;
+                        }
+                        u -= p;
+                    }
+                    tot += (y[i] - yhat[i]) / probs[i];
+                }
+                base + tot / (AUDIT * PROMPTS) as f64
+            };
+            let uni = vec![1.0 / PROMPTS as f64; PROMPTS];
+            let enr: Vec<f64> = w.iter().map(|x| x / wsum).collect();
+            let eu = est(&mut rng, &uni) - truth;
+            let ee = est(&mut rng, &enr) - truth;
+            su += eu * eu;
+            se += ee * ee;
+        }
+        ((su / REPS as f64).sqrt(), (se / REPS as f64).sqrt())
+    }
+}
+
 mod passhatattempts {
     use super::coverage::Rng;
     use super::passhat::{beta, pass_hat_k, MEAN, TASKS};
@@ -1390,6 +1466,34 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::AuditAlloc { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let (u, e) = auditalloc::run(seed);
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "allocation": {"uniform_rmse": u, "enriched_rmse": e, "enriched_minus_uniform_rmse": e - u},
+                "design": {"replications": auditalloc::REPS, "prompts": auditalloc::PROMPTS,
+                    "candidates": auditalloc::CANDS, "audit_size": auditalloc::AUDIT,
+                    "candidate_success": "mean of two uniforms",
+                    "judge": "success plus Gaussian noise sd 0.3; selects the top score; margin = top minus second",
+                    "enriched_weight": "max(0.1, 1 - margin), normalised",
+                    "sampling": "audit draws with replacement",
+                    "estimator": "mean judge score of selected plus inverse-probability-weighted mean residual",
+                    "truth": "realised selected-success rate over the 200 prompts"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- audit-alloc --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::PassHatAttempts { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -1600,6 +1704,13 @@ mod tests {
         let b = judgetop1::run(7, 0.75);
         assert!(a[14] - a[4] > b[14] - b[4]);
         assert!(a[14] > a[0]);
+    }
+
+    #[test]
+    fn auditalloc_is_deterministic_and_rmse_is_positive() {
+        let a = auditalloc::run(7);
+        assert_eq!(a, auditalloc::run(7));
+        assert!(a.0 > 0.0 && a.1 > 0.0);
     }
 
     #[test]
