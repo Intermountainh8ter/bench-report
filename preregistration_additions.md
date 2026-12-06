@@ -326,3 +326,17 @@ Metric: /coverage/by_items/n10/rho_0.5/item_t. Expected: at least 0.93 (range
 
 Falsifier: item-level t coverage below 0.93, or percentile bootstrap coverage
 above 0.92, at 10 items and rho 0.5, at seed 7.
+
+## 2026-12-06T17:34:28Z pass-rate-small proposal:3930d023337e5c44efe7a28d09e7a3e0c5529d417103c6f03e8002d583f8818f
+
+Hypothesis: at 20 items and true pass rate 0.9, the Beta(1,1) equal-tailed
+credible interval covers between 0.90 and 0.99 of 2000 replications, its
+coverage differs from the Wilson interval's by at least 0.01 at that cell, and
+the percentile bootstrap (200 resamples) covers below 0.90 there.
+
+Metric: /coverage/beta_posterior_at_n20_p0_9. Expected: within 0.90 to 0.99;
+percentile bootstrap below 0.90.
+
+Falsifier: Beta coverage at n=20, p=0.9 outside 0.90 to 0.99, or percentile
+bootstrap coverage at or above 0.90 at that cell, or Wilson and Beta coverage
+within 0.01 of each other, at seed 7.

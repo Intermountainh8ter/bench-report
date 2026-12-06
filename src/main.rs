@@ -99,6 +99,14 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Coverage and width of a Beta(1,1) credible interval, a Wilson interval
+    /// and a percentile bootstrap for one binary pass rate at few items.
+    PassRateSmall {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate a seeded binary item stream whose accuracy steps up mid-run
     /// and report how often a fixed Wald half-width stopping rule stops with
     /// an interval that excludes the post-drift accuracy.
@@ -1142,6 +1150,71 @@ mod passhat {
     }
 }
 
+mod passratesmall {
+    use super::coverage::{Rng, BOOT, REPS, Z975};
+    pub const ITEMS: [usize; 3] = [10, 20, 50];
+    pub const RATES: [f64; 3] = [0.5, 0.8, 0.9];
+
+    /// CDF of Beta(k+1, n-k+1) at x: P(Binomial(n+1, x) >= k+1).
+    fn beta_cdf(k: usize, n: usize, x: f64) -> f64 {
+        let m = n + 1;
+        let mut term = (1.0 - x).powi(m as i32);
+        let mut cum = 0.0;
+        for j in 0..=m {
+            if j > k { cum += term; }
+            if j < m { term *= (m - j) as f64 / (j + 1) as f64 * x / (1.0 - x); }
+        }
+        cum
+    }
+
+    fn beta_quantile(k: usize, n: usize, q: f64) -> f64 {
+        let (mut lo, mut hi) = (1e-9, 1.0 - 1e-9);
+        for _ in 0..60 {
+            let mid = 0.5 * (lo + hi);
+            if beta_cdf(k, n, mid) < q { lo = mid } else { hi = mid }
+        }
+        0.5 * (lo + hi)
+    }
+
+    pub fn beta_interval(k: usize, n: usize) -> (f64, f64) {
+        (beta_quantile(k, n, 0.025), beta_quantile(k, n, 0.975))
+    }
+
+    pub fn wilson_interval(k: usize, n: usize) -> (f64, f64) {
+        let (kf, nf) = (k as f64, n as f64);
+        let p = kf / nf;
+        let z2 = Z975 * Z975;
+        let centre = p + z2 / (2.0 * nf);
+        let half = Z975 * (p * (1.0 - p) / nf + z2 / (4.0 * nf * nf)).sqrt();
+        ((centre - half) / (1.0 + z2 / nf), (centre + half) / (1.0 + z2 / nf))
+    }
+
+    pub fn bootstrap_interval(rng: &mut Rng, k: usize, n: usize) -> (f64, f64) {
+        let mut means: Vec<f64> = (0..BOOT)
+            .map(|_| (0..n).filter(|_| rng.below(n) < k).count() as f64 / n as f64)
+            .collect();
+        means.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        (means[(0.025 * BOOT as f64) as usize], means[(0.975 * BOOT as f64) as usize - 1])
+    }
+
+    /// (coverage, mean width) for [beta, wilson, bootstrap].
+    pub fn run(seed: u64, n: usize, p: f64) -> [(f64, f64); 3] {
+        let mut rng = Rng(seed ^ ((n as u64) << 32) ^ p.to_bits());
+        let mut cov = [0usize; 3];
+        let mut wid = [0.0f64; 3];
+        for _ in 0..REPS {
+            let k = (0..n).filter(|_| rng.unif() < p).count();
+            let ivs = [beta_interval(k, n), wilson_interval(k, n), bootstrap_interval(&mut rng, k, n)];
+            for (i, (lo, hi)) in ivs.iter().enumerate() {
+                if *lo <= p && p <= *hi { cov[i] += 1; }
+                wid[i] += hi - lo;
+            }
+        }
+        let r = REPS as f64;
+        [0, 1, 2].map(|i| (cov[i] as f64 / r, wid[i] / r))
+    }
+}
+
 mod flipsizing {
     use super::coverage::{Rng, Z975};
     pub const DRAWS: usize = 2000;
@@ -1883,6 +1956,43 @@ fn main() -> anyhow::Result<()> {
                     "hardware": "cpu",
                     "wall_s": t0.elapsed().as_secs_f64(),
                     "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
+        Cmd::PassRateSmall { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut by_cell = serde_json::Map::new();
+            let mut cov = serde_json::Map::new();
+            for n in passratesmall::ITEMS {
+                for p in passratesmall::RATES {
+                    let [b, w, bt] = passratesmall::run(seed, n, p);
+                    let key = format!("n{n}_p{p}").replace('.', "_");
+                    cov.insert(format!("beta_posterior_at_{key}"), b.0.into());
+                    cov.insert(format!("wilson_at_{key}"), w.0.into());
+                    cov.insert(format!("percentile_bootstrap_at_{key}"), bt.0.into());
+                    by_cell.insert(key, serde_json::json!({
+                        "mean_width": {"beta_posterior": b.1, "wilson": w.1, "percentile_bootstrap": bt.1},
+                    }));
+                }
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "coverage": cov,
+                "width": by_cell,
+                "design": {"items": passratesmall::ITEMS, "true_rates": passratesmall::RATES,
+                    "replications": coverage::REPS, "bootstrap_resamples": coverage::BOOT,
+                    "nominal": 0.95, "beta_prior": "Beta(1,1), equal-tailed 2.5% to 97.5%"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- pass-rate-small --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded Bernoulli simulation, no external data", "license": "n/a"}],
                 },
             });
             if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
@@ -2860,6 +2970,18 @@ mod tests {
         assert_eq!(a, judgerepeatsmall::run(7, 10, 0.5));
         assert!((judgerepeatsmall::effective_ratings(0.5) - 10.0 / 5.5).abs() < 1e-12);
         assert_eq!(judgerepeatsmall::effective_ratings(0.0), 10.0);
+    }
+
+    #[test]
+    fn pass_rate_small_is_deterministic_and_beta_matches_known_values() {
+        let a = passratesmall::run(7, 10, 0.5);
+        assert_eq!(a, passratesmall::run(7, 10, 0.5));
+        // Beta(1,1) with k=0, n=0 is uniform: quantiles are the probabilities.
+        let (lo, hi) = passratesmall::beta_interval(0, 0);
+        assert!((lo - 0.025).abs() < 1e-6 && (hi - 0.975).abs() < 1e-6);
+        // k=1, n=1 gives Beta(2,1): CDF x^2.
+        let (lo, _) = passratesmall::beta_interval(1, 1);
+        assert!((lo - 0.025f64.sqrt()).abs() < 1e-6);
     }
 
     #[test]

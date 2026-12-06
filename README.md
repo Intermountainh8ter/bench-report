@@ -299,3 +299,15 @@ and `/coverage/by_items/n10/rho_0.5/percentile_bootstrap` in the results
 file). The design effect gives 1.8181818181818181 effective ratings per 10
 repeats at rho 0.5 (`/coverage/by_items/n10/rho_0.5/effective_ratings_per_10_repeats`).
 Both pre-registered bounds held. Synthetic data only.
+
+## Pass-rate intervals at few items
+
+`bench-report pass-rate-small --seed 7 --out results/2179-pass-rate-small.json`
+scores a Beta(1,1) equal-tailed credible interval, a Wilson interval and a
+200-resample percentile bootstrap for one binary pass rate over 2000
+replications. At 20 items and true rate 0.9 the Beta interval covers 0.957, the
+Wilson interval 0.957 and the percentile bootstrap 0.8735
+(`/coverage/beta_posterior_at_n20_p0_9`, `/coverage/wilson_at_n20_p0_9` and
+`/coverage/percentile_bootstrap_at_n20_p0_9` in the results file). The
+pre-registered claim that Beta and Wilson differ by at least 0.01 there is
+refuted; the Beta and bootstrap parts held. Synthetic data only.
