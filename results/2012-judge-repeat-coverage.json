@@ -1,0 +1,35 @@
+{
+  "coverage": {
+    "clustered_bootstrap_at_rho_0": 0.9415,
+    "clustered_bootstrap_at_rho_0.25": 0.939,
+    "clustered_bootstrap_at_rho_0.5": 0.9415,
+    "clustered_bootstrap_at_rho_0.75": 0.933,
+    "naive_at_rho_0": 0.946,
+    "naive_at_rho_0.25": 0.8845,
+    "naive_at_rho_0.5": 0.712,
+    "naive_at_rho_0.75": 0.559
+  },
+  "design": {
+    "bootstrap_resamples": 200,
+    "items": 50,
+    "nominal": 0.95,
+    "repeats": 10,
+    "replications": 2000,
+    "true_mean": 0.5
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- coverage --seed 7 --out results/2012-judge-repeat-coverage.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded in-process generator (hand-written splitmix64, no new dependency)"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T03:37:56Z",
+    "wall_s": 0.665937526
+  }
+}

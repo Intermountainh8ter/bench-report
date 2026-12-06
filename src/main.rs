@@ -82,6 +82,15 @@ enum Cmd {
         #[arg(long, default_value_t = false)]
         check: bool,
     },
+    /// Simulate seeded binary judge verdicts with intra-item correlation and
+    /// report the coverage of a naive repeat-level Wald interval against an
+    /// item-clustered bootstrap interval, per rho.
+    Coverage {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
 }
 
 fn walk(p: &PathBuf, acc: &mut Vec<PathBuf>) -> anyhow::Result<()> {
@@ -688,6 +697,79 @@ fn splice(readme: &PathBuf, table: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+mod coverage {
+    pub struct Rng(pub u64);
+    impl Rng {
+        pub fn next(&mut self) -> u64 {
+            self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = self.0;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^ (z >> 31)
+        }
+        pub fn unif(&mut self) -> f64 {
+            (self.next() >> 11) as f64 / (1u64 << 53) as f64
+        }
+        pub fn below(&mut self, n: usize) -> usize {
+            (self.next() % n as u64) as usize
+        }
+    }
+
+    pub const ITEMS: usize = 50;
+    pub const REPEATS: usize = 10;
+    pub const REPS: usize = 2000;
+    pub const BOOT: usize = 200;
+    pub const MU: f64 = 0.5;
+    pub const Z975: f64 = 1.959964;
+
+    /// Per-item count of positive verdicts out of REPEATS.
+    pub fn draw_items(rng: &mut Rng, rho: f64) -> Vec<u32> {
+        (0..ITEMS)
+            .map(|_| {
+                let z = rng.unif() < MU;
+                (0..REPEATS)
+                    .map(|_| {
+                        let v = if rng.unif() < rho { z } else { rng.unif() < MU };
+                        v as u32
+                    })
+                    .sum()
+            })
+            .collect()
+    }
+
+    pub fn naive_covers(counts: &[u32]) -> bool {
+        let n = (counts.len() * REPEATS) as f64;
+        let p = counts.iter().sum::<u32>() as f64 / n;
+        let h = Z975 * (p * (1.0 - p) / n).sqrt();
+        p - h <= MU && MU <= p + h
+    }
+
+    pub fn boot_covers(rng: &mut Rng, counts: &[u32]) -> bool {
+        let n = counts.len();
+        let mut means: Vec<f64> = (0..BOOT)
+            .map(|_| {
+                let s: u32 = (0..n).map(|_| counts[rng.below(n)]).sum();
+                s as f64 / (n * REPEATS) as f64
+            })
+            .collect();
+        means.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let lo = means[(0.025 * BOOT as f64) as usize];
+        let hi = means[(0.975 * BOOT as f64) as usize - 1];
+        lo <= MU && MU <= hi
+    }
+
+    pub fn run(seed: u64, rho: f64) -> (f64, f64) {
+        let mut rng = Rng(seed ^ (rho * 1000.0) as u64);
+        let (mut a, mut b) = (0usize, 0usize);
+        for _ in 0..REPS {
+            let c = draw_items(&mut rng, rho);
+            a += naive_covers(&c) as usize;
+            b += boot_covers(&mut rng, &c) as usize;
+        }
+        (a as f64 / REPS as f64, b as f64 / REPS as f64)
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.command {
@@ -727,6 +809,34 @@ fn main() -> anyhow::Result<()> {
                 None => print!("{table}"),
                 Some(p) => splice(&p, &table)?,
             }
+        }
+        Cmd::Coverage { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut cov = serde_json::Map::new();
+            for rho in [0.0, 0.25, 0.5, 0.75] {
+                let (naive, boot) = coverage::run(seed, rho);
+                cov.insert(format!("naive_at_rho_{rho}"), naive.into());
+                cov.insert(format!("clustered_bootstrap_at_rho_{rho}"), boot.into());
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "coverage": cov,
+                "design": {"items": coverage::ITEMS, "repeats": coverage::REPEATS,
+                    "replications": coverage::REPS, "bootstrap_resamples": coverage::BOOT,
+                    "true_mean": coverage::MU, "nominal": 0.95},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- coverage --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded in-process generator (hand-written splitmix64, no new dependency)", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
         }
         Cmd::Dashboard { config, base, out } => render_dashboard(&config, &base, &out)?,
         Cmd::Manifest { paths, out, check } => {
@@ -774,6 +884,15 @@ fn main() -> anyhow::Result<()> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn coverage_is_deterministic_and_naive_undercovers_when_correlated() {
+        let (n0, b0) = coverage::run(7, 0.0);
+        assert_eq!((n0, b0), coverage::run(7, 0.0));
+        assert!(n0 > 0.9);
+        let (n5, _) = coverage::run(7, 0.75);
+        assert!(n5 < n0);
+    }
 
     #[test]
     fn render_table_prints_filename_then_requested_fields() {

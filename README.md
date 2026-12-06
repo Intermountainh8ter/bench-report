@@ -18,6 +18,16 @@ fields to render. Render emits a Markdown table — to stdout by default,
 or spliced into a README between the sentinel comments
 `<!-- RESULTS:START -->` and `<!-- RESULTS:END -->`.
 
+## Coverage of repeated judge queries
+
+`bench-report coverage --seed 7 --out results/2012-judge-repeat-coverage.json`
+simulates 50 items with 10 repeated binary verdicts each (true mean 0.5,
+within-item correlation rho) and compares a naive repeat-level Wald interval
+with an item-clustered bootstrap interval over 2000 replications. At rho 0.5
+the naive interval covers 0.712 and the clustered bootstrap 0.9415; at rho 0
+they cover 0.946 and 0.9415 (`/coverage` in the results file). Synthetic data
+only; it says nothing about any particular judge.
+
 ## Why Rust
 
 Every tool in this suite is Rust. A shell `make_report` would have
