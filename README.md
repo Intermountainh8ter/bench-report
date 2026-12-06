@@ -499,3 +499,14 @@ clean and contaminated ranking is 0.9401 and the top-1 change rate 0.0; with
 two upper-half leakers at 20% tau is 0.9071 and the top-1 change rate 0.163
 (`/contam_rank` in the results file). The pre-registered floor of 0.80 held.
 Synthetic data only.
+
+## Repetition ceiling against intraclass correlation
+
+`bench-report variance-ceiling --seed 7 --out results/2202-variance-ceiling.json`
+simulates 100 items with Beta-distributed per-item success (mean 0.5) and R
+repeated binary runs each, and divides the item-cluster bootstrap half-width
+by the half-width computed on the true per-item probabilities, over 2000
+replications. At intraclass correlation 0.5 the ratio is 1.0493480627023972
+at R=10 and 1.4157521177537504 at R=1 (`/variance_ceiling/halfwidth_ratio_r10_icc050`
+and `/variance_ceiling/halfwidth_ratio_r1_icc050` in the results file). All
+pre-registered bounds held. Synthetic data only.

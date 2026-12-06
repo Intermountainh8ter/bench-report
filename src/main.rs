@@ -292,6 +292,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// 100 items with R repeated binary runs each at a chosen intraclass
+    /// correlation: item-cluster bootstrap half-width at R runs as a ratio
+    /// to the half-width on the true per-item probabilities.
+    VarianceCeiling {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Draw random item subsets of 50, 100, 250 and 500 from a fixed
     /// 2000-item benchmark and report how often a model pair 2 points apart
     /// keeps the full-benchmark ordering.
@@ -3605,6 +3614,35 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::VarianceCeiling { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut ratio = serde_json::Map::new();
+            for icc in varianceceiling::ICCS {
+                let r = varianceceiling::run(seed, icc, varianceceiling::REPS);
+                for (runs, v) in varianceceiling::RUNS.iter().zip(r) {
+                    ratio.insert(format!("halfwidth_ratio_r{runs}_icc{:03}", (icc * 100.0).round() as u32), serde_json::json!(v));
+                }
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "variance_ceiling": ratio,
+                "design": {"replications": varianceceiling::REPS, "items": varianceceiling::ITEMS,
+                    "runs_per_item": varianceceiling::RUNS, "icc": varianceceiling::ICCS, "bootstrap_resamples": varianceceiling::BOOT,
+                    "note": "per-item success probability Beta(mean 0.5, concentration 1/icc - 1); R binary runs per item; half-width is 1.959964 times the sd of item-cluster bootstrap means; the infinite-run limit is the same bootstrap on the true per-item probabilities; ratio is mean half-width over mean limit half-width across replications"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q -- variance-ceiling --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "n/a"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::WinnerSet { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -4483,6 +4521,74 @@ mod contamrank {
             assert_eq!(c0, 0.0);
             assert!(t0 > 0.99);
             assert!(run(7, 500, 20, &LOWER, 0.5).0 < t0);
+        }
+    }
+}
+
+mod varianceceiling {
+    use crate::coverage::Rng;
+
+    pub const ITEMS: usize = 100;
+    pub const RUNS: [usize; 6] = [1, 2, 3, 5, 10, 50];
+    pub const ICCS: [f64; 3] = [0.25, 0.5, 0.75];
+    pub const REPS: usize = 2000;
+    pub const BOOT: usize = 200;
+    const Z975: f64 = 1.959964;
+
+    /// 1.96 x sd of item-cluster bootstrap means of per-item values.
+    fn halfwidth(rng: &mut Rng, vals: &[f64]) -> f64 {
+        let n = vals.len();
+        let (mut s, mut s2) = (0.0, 0.0);
+        for _ in 0..BOOT {
+            let m: f64 = (0..n).map(|_| vals[rng.below(n)]).sum::<f64>() / n as f64;
+            s += m;
+            s2 += m * m;
+        }
+        let b = BOOT as f64;
+        Z975 * ((s2 - s * s / b) / (b - 1.0)).max(0.0).sqrt()
+    }
+
+    /// Mean half-width at each RUNS entry divided by mean half-width on the
+    /// true per-item probabilities, over reps replications.
+    pub fn run(seed: u64, icc: f64, reps: usize) -> Vec<f64> {
+        let mut rng = Rng(seed ^ ((icc * 1000.0) as u64).wrapping_mul(0x9E37_79B9));
+        let conc = 1.0 / icc - 1.0;
+        let mut sums = vec![0.0; RUNS.len()];
+        let mut lim = 0.0;
+        for _ in 0..reps {
+            let p: Vec<f64> = (0..ITEMS).map(|_| crate::passhat::beta(&mut rng, 0.5, conc)).collect();
+            lim += halfwidth(&mut rng, &p);
+            for (i, &r) in RUNS.iter().enumerate() {
+                let m: Vec<f64> = p
+                    .iter()
+                    .map(|&q| (0..r).filter(|_| rng.unif() < q).count() as f64 / r as f64)
+                    .collect();
+                sums[i] += halfwidth(&mut rng, &m);
+            }
+        }
+        sums.iter().map(|s| s / lim).collect()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn deterministic() {
+            assert_eq!(run(7, 0.5, 20), run(7, 0.5, 20));
+        }
+
+        #[test]
+        fn ratio_falls_with_runs_and_exceeds_one_at_one_run() {
+            let r = run(7, 0.5, 200);
+            assert!(r[0] > r[4]);
+            assert!(r[0] > 1.1);
+        }
+
+        #[test]
+        fn halfwidth_of_constant_is_zero() {
+            let mut rng = Rng(1);
+            assert_eq!(halfwidth(&mut rng, &[0.5; 10]), 0.0);
         }
     }
 }

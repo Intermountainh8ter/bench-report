@@ -1,0 +1,56 @@
+{
+  "design": {
+    "bootstrap_resamples": 200,
+    "icc": [
+      0.25,
+      0.5,
+      0.75
+    ],
+    "items": 100,
+    "note": "per-item success probability Beta(mean 0.5, concentration 1/icc - 1); R binary runs per item; half-width is 1.959964 times the sd of item-cluster bootstrap means; the infinite-run limit is the same bootstrap on the true per-item probabilities; ratio is mean half-width over mean limit half-width across replications",
+    "replications": 2000,
+    "runs_per_item": [
+      1,
+      2,
+      3,
+      5,
+      10,
+      50
+    ]
+  },
+  "provenance": {
+    "command": "cargo run --locked -q -- variance-ceiling --seed 7 --out results/2202-variance-ceiling.json",
+    "data_sources": [
+      {
+        "license": "n/a",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T19:32:09Z",
+    "wall_s": 27.981774957
+  },
+  "variance_ceiling": {
+    "halfwidth_ratio_r10_icc025": 1.140835741433593,
+    "halfwidth_ratio_r10_icc050": 1.0493480627023972,
+    "halfwidth_ratio_r10_icc075": 1.0172372141802002,
+    "halfwidth_ratio_r1_icc025": 1.9969143208617246,
+    "halfwidth_ratio_r1_icc050": 1.4157521177537504,
+    "halfwidth_ratio_r1_icc075": 1.1542989782133615,
+    "halfwidth_ratio_r2_icc025": 1.582939892265806,
+    "halfwidth_ratio_r2_icc050": 1.2264273938593173,
+    "halfwidth_ratio_r2_icc075": 1.0805157093336653,
+    "halfwidth_ratio_r3_icc025": 1.4114956313097093,
+    "halfwidth_ratio_r3_icc050": 1.1544000356577044,
+    "halfwidth_ratio_r3_icc075": 1.054122517978519,
+    "halfwidth_ratio_r50_icc025": 1.0275818228557685,
+    "halfwidth_ratio_r50_icc050": 1.0075873658434285,
+    "halfwidth_ratio_r50_icc075": 1.0014161216511954,
+    "halfwidth_ratio_r5_icc025": 1.2647212553592562,
+    "halfwidth_ratio_r5_icc050": 1.0939796997221514,
+    "halfwidth_ratio_r5_icc075": 1.0314664825492839
+  }
+}

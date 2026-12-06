@@ -551,3 +551,19 @@ Metric: /contam_rank/kendall_tau_two_leakers_frac10. Expected: at or above
 0.80, range 0.80 to 1.0.
 
 Falsifier: mean Kendall tau at two leakers and 10% leak below 0.80, at seed 7.
+
+## 2026-12-06T19:31:18Z variance-ceiling proposal:f1d1c32d55d9313068994045d71a3eef0d7d22bcfe9015d5789b25afa2ed737f
+
+Hypothesis: with 100 items, per-item success probabilities Beta-distributed
+with mean 0.5 and intraclass correlation 0.5, the item-cluster bootstrap
+half-width of the mean at R=10 runs per item is within 10% of the half-width
+at infinite runs (ratio at most 1.10, analytic expectation about 1.05), while
+at R=1 the ratio is at least 1.30; averaged over 2000 replications. The
+infinite-run half-width is the cluster bootstrap on the true per-item
+probabilities.
+
+Metric: /variance_ceiling/halfwidth_ratio_r10_icc050. Expected: between 1.00
+and 1.10.
+
+Falsifier: mean half-width ratio at R=10 and intraclass correlation 0.5 above
+1.10, at seed 7.
