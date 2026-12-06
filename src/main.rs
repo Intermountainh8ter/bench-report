@@ -283,6 +283,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Ten models on an accuracy ladder over shared items where chosen
+    /// models leak a fraction of items: Kendall tau against the clean
+    /// ranking and top-1 change rate.
+    ContamRank {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Draw random item subsets of 50, 100, 250 and 500 from a fixed
     /// 2000-item benchmark and report how often a model pair 2 points apart
     /// keeps the full-benchmark ordering.
@@ -3557,6 +3566,45 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::ContamRank { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut tau = serde_json::Map::new();
+            let mut top1 = serde_json::Map::new();
+            for (name, pos) in [("lower", &contamrank::LOWER), ("upper", &contamrank::UPPER)] {
+                for f in contamrank::FRACS {
+                    let (t, c) = contamrank::run(seed, contamrank::ITEMS, contamrank::REPS, pos, f);
+                    let key = format!("{name}_frac{}", (f * 100.0).round() as u32);
+                    tau.insert(key.clone(), serde_json::json!(t));
+                    top1.insert(key, serde_json::json!(c));
+                }
+            }
+            let (t, c) = contamrank::run(seed, contamrank::ITEMS, contamrank::REPS, &contamrank::LOWER, 0.10);
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "contam_rank": {
+                    "kendall_tau_two_leakers_frac10": t,
+                    "top1_change_rate_two_leakers_frac10": c,
+                    "kendall_tau_by_scenario": tau,
+                    "top1_change_rate_by_scenario": top1,
+                },
+                "design": {"replications": contamrank::REPS, "items": contamrank::ITEMS,
+                    "models": contamrank::MODELS, "accuracy_ladder": "0.55 to 0.82 in steps of 0.03",
+                    "lower_leakers": contamrank::LOWER, "upper_leakers": contamrank::UPPER, "leak_fractions": contamrank::FRACS,
+                    "note": "model-independent clean outcomes; a leaker answers each leaked item (probability frac, independent per item) correctly; tau-a between clean and contaminated per-model correct counts on the same draw; top-1 change is a different argmax (first index wins ties); headline metric uses lower-half leakers at 10%"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q -- contam-rank --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "n/a"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::WinnerSet { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -4353,6 +4401,89 @@ mod kappagap {
             kap += k;
         }
         (raw / REPS as f64, kap / REPS as f64)
+    }
+}
+
+mod contamrank {
+    use crate::coverage::Rng;
+
+    pub const MODELS: usize = 10;
+    pub const ITEMS: usize = 2000;
+    pub const REPS: usize = 2000;
+    pub const FRACS: [f64; 3] = [0.05, 0.10, 0.20];
+    /// Leaker positions on the ladder (0 = weakest).
+    pub const LOWER: [usize; 2] = [2, 4];
+    pub const UPPER: [usize; 2] = [5, 7];
+
+    fn acc(m: usize) -> f64 {
+        0.55 + 0.03 * m as f64
+    }
+
+    /// Kendall tau-a between two score vectors (tied pairs count zero).
+    pub fn tau(a: &[i64], b: &[i64]) -> f64 {
+        let mut s = 0i64;
+        for i in 0..a.len() {
+            for j in (i + 1)..a.len() {
+                s += (a[i] - a[j]).signum() * (b[i] - b[j]).signum();
+            }
+        }
+        s as f64 / (a.len() * (a.len() - 1) / 2) as f64
+    }
+
+    fn argmax(c: &[i64]) -> usize {
+        let mut best = 0;
+        for m in 1..c.len() {
+            if c[m] > c[best] {
+                best = m;
+            }
+        }
+        best
+    }
+
+    /// (mean tau, top-1 change rate). Each replication draws independent
+    /// clean outcomes; each leaker additionally answers a leaked item
+    /// (probability frac, independent per item) correctly.
+    pub fn run(seed: u64, n: usize, reps: usize, leakers: &[usize], frac: f64) -> (f64, f64) {
+        let mut rng = Rng(seed ^ (leakers.len() as u64) << 8 ^ (frac * 1000.0) as u64 ^ leakers.first().copied().unwrap_or(0) as u64 * 0x9E37_79B9);
+        let (mut ts, mut ch) = (0.0, 0usize);
+        for _ in 0..reps {
+            let mut clean = [0i64; MODELS];
+            let mut dirty = [0i64; MODELS];
+            for _ in 0..n {
+                for m in 0..MODELS {
+                    let ok = rng.unif() < acc(m);
+                    let leaked = leakers.contains(&m) && rng.unif() < frac;
+                    clean[m] += ok as i64;
+                    dirty[m] += (ok || leaked) as i64;
+                }
+            }
+            ts += tau(&clean, &dirty);
+            if argmax(&clean) != argmax(&dirty) {
+                ch += 1;
+            }
+        }
+        (ts / reps as f64, ch as f64 / reps as f64)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn tau_extremes_and_determinism() {
+            let a = [1, 2, 3, 4];
+            assert_eq!(tau(&a, &a), 1.0);
+            assert_eq!(tau(&a, &[4, 3, 2, 1]), -1.0);
+            assert_eq!(run(7, 200, 5, &LOWER, 0.1), run(7, 200, 5, &LOWER, 0.1));
+        }
+
+        #[test]
+        fn no_leak_keeps_ranking_and_big_leak_lowers_tau() {
+            let (t0, c0) = run(7, 500, 20, &LOWER, 0.0);
+            assert_eq!(c0, 0.0);
+            assert!(t0 > 0.99);
+            assert!(run(7, 500, 20, &LOWER, 0.5).0 < t0);
+        }
     }
 }
 

@@ -1,0 +1,57 @@
+{
+  "contam_rank": {
+    "kendall_tau_by_scenario": {
+      "lower_frac10": 0.9401222222222021,
+      "lower_frac20": 0.8711666666666438,
+      "lower_frac5": 0.9814666666666588,
+      "upper_frac10": 0.9638777777777632,
+      "upper_frac20": 0.9071444444444207,
+      "upper_frac5": 0.9887222222222178
+    },
+    "kendall_tau_two_leakers_frac10": 0.9401222222222021,
+    "top1_change_rate_by_scenario": {
+      "lower_frac10": 0.0,
+      "lower_frac20": 0.0,
+      "lower_frac5": 0.0,
+      "upper_frac10": 0.0005,
+      "upper_frac20": 0.163,
+      "upper_frac5": 0.0005
+    },
+    "top1_change_rate_two_leakers_frac10": 0.0
+  },
+  "design": {
+    "accuracy_ladder": "0.55 to 0.82 in steps of 0.03",
+    "items": 2000,
+    "leak_fractions": [
+      0.05,
+      0.1,
+      0.2
+    ],
+    "lower_leakers": [
+      2,
+      4
+    ],
+    "models": 10,
+    "note": "model-independent clean outcomes; a leaker answers each leaked item (probability frac, independent per item) correctly; tau-a between clean and contaminated per-model correct counts on the same draw; top-1 change is a different argmax (first index wins ties); headline metric uses lower-half leakers at 10%",
+    "replications": 2000,
+    "upper_leakers": [
+      5,
+      7
+    ]
+  },
+  "provenance": {
+    "command": "cargo run --locked -q -- contam-rank --seed 7 --out results/2201-contam-rank.json",
+    "data_sources": [
+      {
+        "license": "n/a",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T19:26:06Z",
+    "wall_s": 25.812732425
+  }
+}

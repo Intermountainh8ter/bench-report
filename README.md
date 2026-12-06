@@ -488,3 +488,14 @@ max-statistic winner set over 1000 replications. The mean set size is 9.106 at
 in the set in 1.0 of replications at every item count
 (`/best_inclusion/best_inclusion_n1000`). All pre-registered bounds held.
 Synthetic data only.
+
+## Model-specific leakage and leaderboard rank
+
+`bench-report contam-rank --seed 7 --out results/2201-contam-rank.json`
+simulates 10 models on an accuracy ladder (0.55 to 0.82 in steps of 0.03)
+over 2000 items, where two lower-half models each answer a leaked fraction of
+items correctly, over 2000 replications. At a 10% leak Kendall tau between the
+clean and contaminated ranking is 0.9401 and the top-1 change rate 0.0; with
+two upper-half leakers at 20% tau is 0.9071 and the top-1 change rate 0.163
+(`/contam_rank` in the results file). The pre-registered floor of 0.80 held.
+Synthetic data only.

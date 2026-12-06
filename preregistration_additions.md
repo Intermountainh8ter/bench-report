@@ -537,3 +537,17 @@ than at 4000 items.
 Falsifier: mean set size at 1000 items outside 3 to 7, or inclusion of the
 true best below 0.93 at any item count, or set size at 200 items below 8, at
 seed 7.
+
+## 2026-12-06T19:25:11Z contam-rank proposal:d347e4e97b3ea5572df94844fd51aa44b80cdd7b688df59dc0dc74ba3e8dbf36
+
+Hypothesis: with 10 models on an evenly spaced accuracy ladder over 2000
+shared items, two model-specific leakers each leaking 10% of items (leaked
+items answered correctly) leave Kendall tau against the clean ranking at or
+above 0.80 averaged over 2000 replications, while the top-1 change rate rises
+when the leakers sit in the lower half of the ladder with larger leak
+fractions.
+
+Metric: /contam_rank/kendall_tau_two_leakers_frac10. Expected: at or above
+0.80, range 0.80 to 1.0.
+
+Falsifier: mean Kendall tau at two leakers and 10% leak below 0.80, at seed 7.
