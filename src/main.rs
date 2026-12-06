@@ -194,6 +194,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate juries of independent-accuracy judges with a shared-error
+    /// probability rho and report the smallest odd jury size whose majority
+    /// reaches 0.9 accuracy (0 when unreachable on the grid 1 to 31).
+    JuryVote {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate a fixed Beta task pool scored over k independent whole-agent
     /// runs and report how often two independent k-run averages give opposite
     /// release-gate verdicts, for k from 1 to 16.
@@ -1589,6 +1598,17 @@ mod rungateflip {
 
     #[cfg(test)]
     mod tests {
+    #[test]
+    fn jury_vote_deterministic_and_shared_error_caps_accuracy() {
+        let a = crate::juryvote::accuracy(7, 0.0);
+        assert_eq!(a, crate::juryvote::accuracy(7, 0.0));
+        assert!(a.last().unwrap().1 > a[0].1);
+        let n0 = crate::juryvote::min_n(&a);
+        assert!(n0 > 0);
+        let b = crate::juryvote::accuracy(7, 0.3);
+        let n3 = crate::juryvote::min_n(&b);
+        assert!(n3 == 0 || n3 > n0);
+    }
 
         use super::*;
 
@@ -1992,6 +2012,43 @@ mod majvote {
             ci_lo: b[(BOOT as f64 * 0.025) as usize],
             ci_hi: b[(BOOT as f64 * 0.975) as usize],
         }
+    }
+}
+
+mod juryvote {
+    use crate::coverage::Rng;
+
+    pub const REPS: usize = 20000;
+    pub const ACC: f64 = 0.7;
+    pub const TARGET: f64 = 0.9;
+    pub const RHOS: [(&str, f64); 3] = [("0", 0.0), ("0_1", 0.1), ("0_3", 0.3)];
+
+    /// Majority accuracy by odd jury size 1..=31 at shared-error rho.
+    pub fn accuracy(seed: u64, rho: f64) -> Vec<(usize, f64)> {
+        let mut rng = Rng(seed ^ (rho * 1000.0) as u64);
+        let mut hits = [0usize; 16];
+        for _ in 0..REPS {
+            let shared = rng.unif() < rho;
+            let common = rng.unif() < ACC;
+            let v: Vec<bool> = (0..31)
+                .map(|_| if shared { common } else { rng.unif() < ACC })
+                .collect();
+            for (i, n) in (1..=31).step_by(2).enumerate() {
+                if v[..n].iter().filter(|&&x| x).count() * 2 > n {
+                    hits[i] += 1;
+                }
+            }
+        }
+        (1..=31)
+            .step_by(2)
+            .enumerate()
+            .map(|(i, n)| (n, hits[i] as f64 / REPS as f64))
+            .collect()
+    }
+
+    /// Smallest odd size reaching TARGET, 0 when none does.
+    pub fn min_n(acc: &[(usize, f64)]) -> usize {
+        acc.iter().find(|(_, a)| *a >= TARGET).map_or(0, |(n, _)| *n)
     }
 }
 
@@ -2447,6 +2504,45 @@ fn main() -> anyhow::Result<()> {
                     "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
                     "seeds": [seed],
                     "command": format!("cargo run --locked -q --release -- majority-vote --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
+        Cmd::JuryVote { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut min_n = serde_json::Map::new();
+            let mut acc_by = serde_json::Map::new();
+            for (name, rho) in juryvote::RHOS {
+                let acc = juryvote::accuracy(seed, rho);
+                min_n.insert(name.to_string(), serde_json::json!(juryvote::min_n(&acc)));
+                let m: serde_json::Map<String, serde_json::Value> = acc
+                    .iter()
+                    .map(|(n, a)| (n.to_string(), serde_json::json!(a)))
+                    .collect();
+                acc_by.insert(name.to_string(), serde_json::Value::Object(m));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "jury_vote": {
+                    "min_n_rho0": min_n["0"],
+                    "min_n_rho0_1": min_n["0_1"],
+                    "min_n_rho0_3": min_n["0_3"],
+                    "accuracy_by_size": acc_by,
+                },
+                "design": {"replications": juryvote::REPS, "judge_accuracy": juryvote::ACC,
+                    "target": juryvote::TARGET, "grid": "odd n, 1 to 31",
+                    "model": "with probability rho all judges copy one common verdict correct with probability 0.7, otherwise independent verdicts",
+                    "note": "0 means the target is not reached on the grid"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- jury-vote --seed {seed} --out {}", out.display()),
                     "hardware": "cpu",
                     "wall_s": t0.elapsed().as_secs_f64(),
                     "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],

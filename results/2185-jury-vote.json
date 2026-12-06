@@ -1,0 +1,86 @@
+{
+  "design": {
+    "grid": "odd n, 1 to 31",
+    "judge_accuracy": 0.7,
+    "model": "with probability rho all judges copy one common verdict correct with probability 0.7, otherwise independent verdicts",
+    "note": "0 means the target is not reached on the grid",
+    "replications": 20000,
+    "target": 0.9
+  },
+  "jury_vote": {
+    "accuracy_by_size": {
+      "0": {
+        "1": 0.70015,
+        "11": 0.92125,
+        "13": 0.93775,
+        "15": 0.95015,
+        "17": 0.95905,
+        "19": 0.9677,
+        "21": 0.97305,
+        "23": 0.97925,
+        "25": 0.98235,
+        "27": 0.98575,
+        "29": 0.9883,
+        "3": 0.7785,
+        "31": 0.99065,
+        "5": 0.83515,
+        "7": 0.8728,
+        "9": 0.9005
+      },
+      "0_1": {
+        "1": 0.69515,
+        "11": 0.90005,
+        "13": 0.91385,
+        "15": 0.92325,
+        "17": 0.9322,
+        "19": 0.94105,
+        "21": 0.94555,
+        "23": 0.95025,
+        "25": 0.95405,
+        "27": 0.95665,
+        "29": 0.95925,
+        "3": 0.7741,
+        "31": 0.96195,
+        "5": 0.8237,
+        "7": 0.85575,
+        "9": 0.8796
+      },
+      "0_3": {
+        "1": 0.69915,
+        "11": 0.85655,
+        "13": 0.8665,
+        "15": 0.87675,
+        "17": 0.88275,
+        "19": 0.8889,
+        "21": 0.8929,
+        "23": 0.89615,
+        "25": 0.89865,
+        "27": 0.90075,
+        "29": 0.90265,
+        "3": 0.7601,
+        "31": 0.9042,
+        "5": 0.79315,
+        "7": 0.8216,
+        "9": 0.8417
+      }
+    },
+    "min_n_rho0": 9,
+    "min_n_rho0_1": 11,
+    "min_n_rho0_3": 27
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- jury-vote --seed 7 --out results/2185-jury-vote.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T18:03:00Z",
+    "wall_s": 0.011514721
+  }
+}

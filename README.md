@@ -349,3 +349,14 @@ results file); at 5 tasks they cover 0.951 and 0.7465. The pre-registered
 expectation that task-cluster coverage at 10 tasks falls below 0.95 is
 refuted (it is conservative there); the run-level bound held. Synthetic data
 only.
+
+## Jury size under shared errors
+
+`bench-report jury-vote --seed 7 --out results/2185-jury-vote.json`
+simulates majority votes of judges with independent accuracy 0.7 over 20000
+replications, where with probability rho all judges copy one common verdict.
+The smallest odd jury size on the grid 1 to 31 that reaches 0.9 accuracy is 9
+at rho 0, 11 at rho 0.1 and 27 at rho 0.3 (`/jury_vote/min_n_rho0`,
+`/jury_vote/min_n_rho0_1` and `/jury_vote/min_n_rho0_3` in the results file).
+The pre-registered expectation of 9 at rho 0 held; the expectation that no
+size reaches 0.9 at rho 0.3 is refuted. Synthetic data only.

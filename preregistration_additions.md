@@ -381,3 +381,17 @@ Metric: /coverage/task_bootstrap/t10_k4. Expected: about 0.88 (range 0.70 to
 
 Falsifier: task-cluster coverage at 10 tasks of 0.95 or higher, or run-level
 coverage at 10 tasks of 0.80 or higher, at seed 7.
+
+## 2026-12-06T18:02:30Z jury-vote proposal:aadb5949c2f196bb93dd6ca60360896cb862207107eda9199f213f05914a7eee
+
+Hypothesis: with per-judge accuracy 0.7 and a shared-error model (with
+probability rho all judges copy one common verdict that is correct with
+probability 0.7, otherwise they vote independently), a jury needs 9 judges
+(range 7 to 13) to reach 0.9 majority accuracy at rho 0, and no odd jury size
+on the grid 1 to 31 reaches 0.9 at rho 0.3.
+
+Metric: /jury_vote/min_n_rho0. Expected: 9 (range 7 to 13); min_n at rho 0.3
+is 0 (unreachable on grid).
+
+Falsifier: min_n_rho0 outside 7 to 13, or a jury size on the grid reaching 0.9
+accuracy at rho 0.3 (/jury_vote/min_n_rho0_3 not equal to 0), at seed 7.
