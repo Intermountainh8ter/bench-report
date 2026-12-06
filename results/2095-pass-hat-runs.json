@@ -1,0 +1,41 @@
+{
+  "design": {
+    "k": 4,
+    "replications": 2000,
+    "runs_per_task": [
+      4,
+      8,
+      16,
+      32,
+      64
+    ],
+    "task_success": "Beta, concentration 2; better model mean 0.7, worse model mean 0.65, independent pools",
+    "tasks": 50,
+    "wrong_sign": "worse model's pass^4 estimate is at least the better model's"
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- pass-hat-runs --seed 7 --out results/2095-pass-hat-runs.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T10:19:39Z",
+    "wall_s": 0.233725829
+  },
+  "summary": {
+    "drop_4_to_64": 0.10849999999999999,
+    "sign_flip_share_by_runs": {
+      "16": 0.191,
+      "32": 0.1825,
+      "4": 0.282,
+      "64": 0.1735,
+      "8": 0.2095
+    }
+  }
+}

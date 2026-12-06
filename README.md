@@ -190,3 +190,15 @@ misorder share is 0.36 at 20 tasks and 0.05 at 200 tasks (`/grid/0` and
 `/grid/9` in the results file). The width at k=8 exceeds the width at k=1 at
 every task count. The pre-registered bound of under 0.10 at 200 tasks was not
 met, so that part of the hypothesis is refuted. Synthetic data only.
+
+## pass^4 gap sign against runs per task
+
+`bench-report pass-hat-runs --seed 7 --out results/2095-pass-hat-runs.json`
+draws 50 tasks per model from independent Beta pools (concentration 2, means
+0.70 and 0.65) and counts replications where the worse model's pass^4 estimate
+is at least the better model's, over 2000 replications. The wrong-sign share
+is 0.282 at 4 runs per task and 0.1735 at 64 (`/summary/sign_flip_share_by_runs/4`
+and `/summary/sign_flip_share_by_runs/64` in the results file), a drop of
+0.1085 (`/summary/drop_4_to_64`). The share at 64 runs fell in the
+pre-registered 0.15 to 0.30 range, but the drop exceeded the pre-registered
+0.10 bound, so that part of the hypothesis is refuted. Synthetic data only.

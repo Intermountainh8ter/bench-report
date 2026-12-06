@@ -197,3 +197,17 @@ to 1.0).
 Falsifier: a mean interval width below 0.30 at 20 tasks (row 0, k=4), or a
 width of 0.10 or more at 200 tasks, or a width at k=8 not larger than at k=1
 at any task count.
+
+## 2026-12-06T10:19:30Z pass-hat-runs proposal:373cf6f2a9bb57d9f4688ebacea4622b31c93279453747a7babf682dbc366099
+
+Hypothesis: with 50 tasks per model drawn from independent Beta pools
+(concentration 2, means 0.70 and 0.65), the share of replications where the
+pass^4 gap between the two models has the wrong sign falls as runs per task
+rise from 4 to 64 but by less than 0.10, because task sampling rather than
+run count sets the floor; the share at 64 runs stays between 0.15 and 0.30.
+
+Metric: /summary/sign_flip_share_by_runs/64. Expected direction: between 0.15
+and 0.30.
+
+Falsifier: a wrong-sign share at 64 runs below 0.15, or a drop of 0.10 or
+more from 4 runs to 64 runs, at seed 7.

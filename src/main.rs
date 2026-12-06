@@ -161,6 +161,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate two models on independent seeded Beta task pools and report
+    /// the share of replications where the pass^4 gap has the wrong sign as
+    /// runs per task grow from 4 to 64.
+    PassHatRuns {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate seeded Beta task pools and report the mean task-bootstrap 95%
     /// interval width of pass^k and the share of draws where two models with a
     /// stated true pass^k gap are misordered, for task counts 20 to 500.
@@ -1788,6 +1797,35 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::PassHatRuns { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut share = serde_json::Map::new();
+            for n in passhatruns::RUNS {
+                share.insert(n.to_string(), serde_json::json!(passhatruns::run(seed, n)));
+            }
+            let first = share[&passhatruns::RUNS[0].to_string()].as_f64().unwrap();
+            let last = share[&passhatruns::RUNS[4].to_string()].as_f64().unwrap();
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "summary": {"sign_flip_share_by_runs": share, "drop_4_to_64": first - last},
+                "design": {"replications": passhatruns::REPS, "tasks": passhatruns::TASKS,
+                    "runs_per_task": passhatruns::RUNS, "k": passhatruns::K,
+                    "task_success": "Beta, concentration 2; better model mean 0.7, worse model mean 0.65, independent pools",
+                    "wrong_sign": "worse model's pass^4 estimate is at least the better model's"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- pass-hat-runs --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::PassHatWidth { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -1990,8 +2028,50 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
+mod passhatruns {
+    use super::coverage::Rng;
+    use super::passhat::{beta, pass_hat_k};
+
+    pub const REPS: usize = 2000;
+    pub const TASKS: usize = 50;
+    pub const CONC: f64 = 2.0;
+    pub const K: usize = 4;
+    pub const BETTER: f64 = 0.70;
+    pub const WORSE: f64 = 0.65;
+    pub const RUNS: [usize; 5] = [4, 8, 16, 32, 64];
+
+    /// Share of replications where the worse model's pass^k estimate is at
+    /// least the better model's, independent task pools, `n` runs per task.
+    pub fn run(seed: u64, n: usize) -> f64 {
+        let mut rng = Rng(seed ^ (n as u64).wrapping_mul(0x9E37_79B9));
+        let mut wrong = 0usize;
+        for _ in 0..REPS {
+            let mut est = [0.0; 2];
+            for (i, mean) in [BETTER, WORSE].into_iter().enumerate() {
+                let mut cs = Vec::with_capacity(TASKS);
+                for _ in 0..TASKS {
+                    let q = beta(&mut rng, mean, CONC);
+                    cs.push((0..n).filter(|_| rng.unif() < q).count());
+                }
+                est[i] = pass_hat_k(&cs, n, K);
+            }
+            if est[1] >= est[0] {
+                wrong += 1;
+            }
+        }
+        wrong as f64 / REPS as f64
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn pass_hat_runs_share_is_a_fraction_and_deterministic() {
+        let a = super::passhatruns::run(7, 4);
+        assert!((0.0..=1.0).contains(&a));
+        assert_eq!(a, super::passhatruns::run(7, 4));
+    }
+
     #[test]
     fn mcnemar_exact_known_values() {
         assert_eq!(super::flippower::p_value(0, 0), 1.0);
