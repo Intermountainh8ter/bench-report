@@ -1,0 +1,56 @@
+{
+  "design": {
+    "bias": [
+      0.0,
+      0.1
+    ],
+    "flag": "inconsistent-pair share above the threshold",
+    "judge": "each verdict is forced to the first-shown answer with probability bias, else picks the better answer with probability 0.95",
+    "pairs": [
+      50,
+      100,
+      400
+    ],
+    "replications": 3000,
+    "threshold": 0.15
+  },
+  "detection_rate_by_bias": {
+    "0.00": {
+      "n100": {
+        "rate": 0.026
+      },
+      "n400": {
+        "rate": 0.0
+      },
+      "n50": {
+        "rate": 0.106
+      }
+    },
+    "0.10": {
+      "n100": {
+        "rate": 0.7003333333333334
+      },
+      "n400": {
+        "rate": 0.918
+      },
+      "n50": {
+        "rate": 0.6826666666666666
+      }
+    }
+  },
+  "provenance": {
+    "command": "cargo run --locked --release -q -- swap-detect --seed 7 --out results/2041-swap-detect.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T05:51:49Z",
+    "wall_s": 0.043741241
+  }
+}

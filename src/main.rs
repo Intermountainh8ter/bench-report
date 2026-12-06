@@ -136,6 +136,14 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate seeded pairwise judges with a position-bias parameter and
+    /// report how often a swap-inconsistency threshold flags them.
+    SwapDetect {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate seeded Beta task pools with n attempts per task and report
     /// bias and RMSE of the combinatorial pass^4 estimate against the pool's
     /// true mean of p^4.
@@ -1117,6 +1125,41 @@ mod auditalloc {
     }
 }
 
+mod swapdetect {
+    use super::coverage::Rng;
+
+    pub const REPS: usize = 3000;
+    pub const Q: f64 = 0.95;
+    pub const THRESHOLD: f64 = 0.15;
+    pub const PAIRS: [usize; 3] = [50, 100, 400];
+    pub const BIASES: [f64; 2] = [0.0, 0.10];
+
+    /// One judged pair, shown in both orders. Each verdict is forced to the
+    /// first-shown answer with probability `bias`; otherwise it picks the
+    /// truly better answer with probability Q. Returns true when the two
+    /// verdicts disagree about which answer won.
+    fn inconsistent(rng: &mut Rng, bias: f64) -> bool {
+        let mut verdict = |better_first: bool| -> bool {
+            // returns true if the better answer is picked
+            if rng.unif() < bias { better_first } else { rng.unif() < Q }
+        };
+        verdict(true) != verdict(false)
+    }
+
+    /// Share of replications whose inconsistent-pair share exceeds THRESHOLD.
+    pub fn run(seed: u64, bias: f64, pairs: usize) -> f64 {
+        let mut rng = Rng(seed ^ 0x5A9D_D37Eu64 ^ (bias * 1000.0) as u64 ^ (pairs as u64) << 20);
+        let mut flagged = 0usize;
+        for _ in 0..REPS {
+            let inc = (0..pairs).filter(|_| inconsistent(&mut rng, bias)).count();
+            if inc as f64 / pairs as f64 > THRESHOLD {
+                flagged += 1;
+            }
+        }
+        flagged as f64 / REPS as f64
+    }
+}
+
 mod passhatattempts {
     use super::coverage::Rng;
     use super::passhat::{beta, pass_hat_k, MEAN, TASKS};
@@ -1494,6 +1537,38 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::SwapDetect { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut by_bias = serde_json::Map::new();
+            for b in swapdetect::BIASES {
+                let mut cells = serde_json::Map::new();
+                for n in swapdetect::PAIRS {
+                    let r = swapdetect::run(seed, b, n);
+                    cells.insert(format!("n{n}"), serde_json::json!({"rate": r}));
+                }
+                by_bias.insert(format!("{b:.2}"), serde_json::Value::Object(cells));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "detection_rate_by_bias": by_bias,
+                "design": {"replications": swapdetect::REPS, "pairs": swapdetect::PAIRS,
+                    "bias": swapdetect::BIASES, "threshold": swapdetect::THRESHOLD,
+                    "judge": "each verdict is forced to the first-shown answer with probability bias, else picks the better answer with probability 0.95",
+                    "flag": "inconsistent-pair share above the threshold"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked --release -q -- swap-detect --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::PassHatAttempts { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -1664,6 +1739,13 @@ fn main() -> anyhow::Result<()> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn swapdetect_is_deterministic_and_bias_raises_flags() {
+        let a = swapdetect::run(7, 0.10, 100);
+        assert_eq!(a, swapdetect::run(7, 0.10, 100));
+        assert!(a > swapdetect::run(7, 0.0, 100));
+    }
 
     #[test]
     fn coverage_is_deterministic_and_naive_undercovers_when_correlated() {

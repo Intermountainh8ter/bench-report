@@ -143,3 +143,17 @@ Uniform allocation gives an RMSE of 0.078594983940915 and enriched allocation
 (`/allocation/uniform_rmse`, `/allocation/enriched_rmse` and
 `/allocation/enriched_minus_uniform_rmse` in the results file). The
 pre-registered direction (enriched lower) is refuted. Synthetic data only.
+
+## Detecting a position-biased judge by swap consistency
+
+`bench-report swap-detect --seed 7 --out results/2041-swap-detect.json`
+simulates a pairwise judge that shows each pair in both orders; each verdict
+is forced to the first-shown answer with probability 0.10, otherwise it picks
+the better answer with probability 0.95. A judge is flagged when the
+inconsistent-pair share exceeds 0.15, over 3000 replications per cell. At
+bias 0.10 the flag rate is 0.6827 at 50 pairs, 0.7003 at 100 pairs and 0.918
+at 400 pairs; at bias 0 it is 0.1060, 0.026 and 0 (`/detection_rate_by_bias`
+in the results file). The pre-registered bound of under 0.60 at 100 pairs was
+exceeded and the false-flag bound of 0.10 was exceeded at 50 pairs, so those
+parts of the hypothesis are refuted; the 400-pair bound held. Synthetic data
+only.

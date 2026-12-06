@@ -140,3 +140,19 @@ Metric: /allocation/enriched_minus_uniform_rmse. Expected direction: negative,
 between -0.02 and -0.0005.
 
 Falsifier: enriched_minus_uniform_rmse of -0.0005 or higher at seed 7.
+
+## 2026-12-06T05:50:52Z swap-detect proposal:79171b64e0c59c860bea89d65d10865872b40a49ad0973fdfc59a3455e687f84
+
+Hypothesis: for a simulated pairwise judge that prefers the first-shown answer
+with extra probability 0.10 (true quality gap fixed, 3000 replications per
+cell), a swap-inconsistency rule flagging the judge when the inconsistent-pair
+share exceeds 0.15 flags it in at least 0.80 of runs at 400 pairs but in under
+0.60 of runs at 100 pairs, and flags an unbiased judge (bias 0) in at most 0.10
+of runs at every pair count (50, 100, 400).
+
+Metric: /detection_rate_by_bias/0.10/n100/rate. Expected direction: below 0.60
+(range 0.0 to 0.60).
+
+Falsifier: detection rate of 0.60 or higher at bias 0.10 with 100 pairs, or
+below 0.80 at 400 pairs, or a false-flag rate above 0.10 for bias 0 at any
+pair count, at seed 7.
