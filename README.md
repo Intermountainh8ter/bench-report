@@ -431,3 +431,15 @@ The uncorrected false-claim rate is 0.5335 at M=8 and 0.848 at M=16; with Holm
 correction it is 0.0305 at M=8 (`/false_claim_rate/uncorrected/m8`,
 `/false_claim_rate/uncorrected/m16` and `/false_claim_rate/holm/m8` in the
 results file). All pre-registered bounds held. Synthetic data only.
+
+## Items needed, unpaired versus paired
+
+`bench-report paired-n --seed 7 --out results/2194-paired-n.json` finds, for
+two models at accuracy 0.60 and 0.57, the smallest item count on a grid of
+step 50 at which an unpaired two-proportion z test and a paired McNemar z test
+each reach 80% power over 2000 draws per point. At item-level correlation 0.6
+the unpaired test needs 3400 items and the paired test 1700, a ratio of 2.0;
+at correlation 0 both need 4200 (ratio 1.0)
+(`/min_n_unpaired/rho_0_6`, `/min_n_paired/rho_0_6` and
+`/n_ratio_unpaired_over_paired/rho_0_6` in the results file). All
+pre-registered bounds held. Synthetic data only.

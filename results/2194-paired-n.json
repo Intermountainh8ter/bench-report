@@ -1,0 +1,42 @@
+{
+  "design": {
+    "accuracy_a": 0.6,
+    "accuracy_b": 0.57,
+    "alpha": 0.05,
+    "draws_per_point": 2000,
+    "grid_step": 50,
+    "max_n": 20000,
+    "note": "n is items per model; correct/incorrect pairs drawn with item-level phi correlation rho; smallest grid n with empirical power at least target; unpaired is the pooled two-proportion z test, paired is the McNemar z test on discordant counts",
+    "target_power": 0.8
+  },
+  "min_n_paired": {
+    "rho_0": 4200,
+    "rho_0_3": 3100,
+    "rho_0_6": 1700
+  },
+  "min_n_unpaired": {
+    "rho_0": 4200,
+    "rho_0_3": 3850,
+    "rho_0_6": 3400
+  },
+  "n_ratio_unpaired_over_paired": {
+    "rho_0": 1.0,
+    "rho_0_3": 1.2419354838709677,
+    "rho_0_6": 2.0
+  },
+  "provenance": {
+    "command": "cargo run --locked -q -- paired-n --seed 7 --out results/2194-paired-n.json",
+    "data_sources": [
+      {
+        "license": "n/a",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T18:49:11Z",
+    "wall_s": 25.187477055
+  }
+}

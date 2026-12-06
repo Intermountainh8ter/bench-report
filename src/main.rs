@@ -248,6 +248,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Find the item count at which an unpaired two-proportion z test and a
+    /// paired McNemar z test reach 80% power for two models 3 points apart,
+    /// at item-level correlation 0, 0.3 and 0.6, and report the ratio.
+    PairedN {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate a judge with sensitivity 0.9 and specificity 0.8 and report
     /// bias and 95% coverage of the raw rate and the Rogan-Gladen estimate.
     RoganGladen {
@@ -2249,6 +2258,56 @@ mod winnercurse {
     }
 }
 
+mod pairedn {
+    use super::coverage::Rng;
+    pub const RHOS: [(&str, f64); 3] = [("0", 0.0), ("0_3", 0.3), ("0_6", 0.6)];
+    pub const REPS: usize = 2000;
+    pub const STEP: usize = 50;
+    pub const MAX_N: usize = 20000;
+    pub const PA: f64 = 0.60;
+    pub const PB: f64 = 0.57;
+    pub const POWER: f64 = 0.8;
+    const Z975: f64 = 1.959964;
+
+    /// Rejection counts (unpaired, paired) over REPS draws at n items.
+    pub fn power(seed: u64, rho: f64, n: usize) -> (f64, f64) {
+        let mut rng = Rng(seed ^ (n as u64).wrapping_mul(0x9E37_79B9) ^ rho.to_bits());
+        let p11 = PA * PB + rho * (PA * (1.0 - PA) * PB * (1.0 - PB)).sqrt();
+        let (c11, c10, c01) = (p11, p11 + (PA - p11), p11 + (PA - p11) + (PB - p11));
+        let (mut ru, mut rp) = (0usize, 0usize);
+        for _ in 0..REPS {
+            let (mut a, mut b, mut bc, mut cb) = (0u32, 0u32, 0u32, 0u32);
+            for _ in 0..n {
+                let u = rng.unif();
+                if u < c11 { a += 1; b += 1; }
+                else if u < c10 { a += 1; bc += 1; }
+                else if u < c01 { b += 1; cb += 1; }
+            }
+            let nf = n as f64;
+            let (pa, pb) = (a as f64 / nf, b as f64 / nf);
+            let pool = (pa + pb) / 2.0;
+            let se = (2.0 * pool * (1.0 - pool) / nf).sqrt();
+            if se > 0.0 && ((pa - pb) / se).abs() > Z975 { ru += 1; }
+            let d = (bc + cb) as f64;
+            if d > 0.0 && ((bc as f64 - cb as f64) / d.sqrt()).abs() > Z975 { rp += 1; }
+        }
+        (ru as f64 / REPS as f64, rp as f64 / REPS as f64)
+    }
+
+    /// Smallest grid n reaching POWER for (unpaired, paired); MAX_N if never.
+    pub fn min_n(seed: u64, rho: f64) -> (usize, usize) {
+        let (mut nu, mut np) = (None, None);
+        let mut n = STEP;
+        while n <= MAX_N && (nu.is_none() || np.is_none()) {
+            let (pu, pp) = power(seed, rho, n);
+            if nu.is_none() && pu >= POWER { nu = Some(n); }
+            if np.is_none() && pp >= POWER { np = Some(n); }
+            n += STEP;
+        }
+        (nu.unwrap_or(MAX_N), np.unwrap_or(MAX_N))
+    }
+}
+
 mod pairsfwer {
     use crate::coverage::Rng;
 
@@ -3150,6 +3209,37 @@ fn main() -> anyhow::Result<()> {
                     "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
                     "seeds": [seed],
                     "command": format!("cargo run --locked --release -q -- pairs-fwer --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "n/a"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
+        Cmd::PairedN { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let (mut up, mut pa, mut ra) = (serde_json::Map::new(), serde_json::Map::new(), serde_json::Map::new());
+            for (name, rho) in pairedn::RHOS {
+                let (nu, np) = pairedn::min_n(seed, rho);
+                up.insert(format!("rho_{name}"), serde_json::json!(nu));
+                pa.insert(format!("rho_{name}"), serde_json::json!(np));
+                ra.insert(format!("rho_{name}"), serde_json::json!(nu as f64 / np as f64));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "n_ratio_unpaired_over_paired": ra,
+                "min_n_unpaired": up,
+                "min_n_paired": pa,
+                "design": {"draws_per_point": pairedn::REPS, "grid_step": pairedn::STEP, "max_n": pairedn::MAX_N,
+                    "accuracy_a": pairedn::PA, "accuracy_b": pairedn::PB, "target_power": pairedn::POWER, "alpha": 0.05,
+                    "note": "n is items per model; correct/incorrect pairs drawn with item-level phi correlation rho; smallest grid n with empirical power at least target; unpaired is the pooled two-proportion z test, paired is the McNemar z test on discordant counts"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q -- paired-n --seed {seed} --out {}", out.display()),
                     "hardware": "cpu",
                     "wall_s": t0.elapsed().as_secs_f64(),
                     "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "n/a"}],
@@ -4164,6 +4254,14 @@ mod tests {
         assert_eq!(a, ppilabels::run(7, 30));
         assert!((0.0..=1.0).contains(&a.0) && (0.0..=1.0).contains(&a.1));
         assert!(a.2 > 0.0 && a.3 > 0.0);
+    }
+
+    #[test]
+    fn pairedn_power_is_deterministic_and_paired_wins_when_correlated() {
+        let a = pairedn::power(7, 0.6, 500);
+        assert_eq!(a, pairedn::power(7, 0.6, 500));
+        assert!((0.0..=1.0).contains(&a.0) && (0.0..=1.0).contains(&a.1));
+        assert!(a.1 > a.0);
     }
 
     fn tempdir() -> PathBuf {

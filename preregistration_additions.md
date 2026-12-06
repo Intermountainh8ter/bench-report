@@ -471,3 +471,15 @@ Metric: /false_claim_rate/uncorrected/m8. Expected: at least 0.50, between 0.50 
 
 Falsifier: uncorrected false-claim rate at M=8 below 0.50, or Holm rate at
 M=8 above 0.08, at seed 7.
+
+## 2026-12-06T18:48:41Z paired-n proposal:8a09deb5cbed0d57ee0ea126aa6012d7034c5afb50f8adf77ac73236a0cbf154
+
+Hypothesis: at rho 0.6 and a true accuracy gap of 0.03 (0.60 vs 0.57), an
+unpaired two-proportion z test needs at least 1.8 and at most 3.0 times the
+items of a paired McNemar z test for 80% power on a grid of step 50 over 2000
+draws per point; at rho 0 the ratio is within 0.8 to 1.25.
+
+Metric: /n_ratio_unpaired_over_paired/rho_0_6. Expected: between 1.8 and 3.0.
+
+Falsifier: a ratio at rho 0.6 below 1.8 or above 3.0, or a ratio at rho 0
+outside 0.8 to 1.25, at seed 7.
