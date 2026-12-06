@@ -1,0 +1,48 @@
+{
+  "design": {
+    "accuracy_ladder": "0.60 to 0.78 in steps of 0.02",
+    "models": 10,
+    "note": "each model gets an independent Normal(0, sd points) accuracy shift per prompt variant; the score is the true accuracy plus the mean shift over V variants; an adjacent pair is reversed when the lower-ladder model scores at or above the higher one; share is over the 9 adjacent pairs and all replications",
+    "replications": 20000,
+    "shift_sd_points": [
+      1,
+      2,
+      4
+    ],
+    "variant_counts": [
+      1,
+      4,
+      16,
+      64
+    ]
+  },
+  "prompt_rank": {
+    "reversal_share_v16_sd1": 0.0,
+    "reversal_share_v16_sd2": 0.0025722222222222223,
+    "reversal_share_v16_sd4": 0.07952777777777778,
+    "reversal_share_v1_sd1": 0.0796111111111111,
+    "reversal_share_v1_sd2": 0.24099444444444446,
+    "reversal_share_v1_sd4": 0.36144444444444446,
+    "reversal_share_v4_sd1": 0.002311111111111111,
+    "reversal_share_v4_sd2": 0.07892777777777778,
+    "reversal_share_v4_sd4": 0.23941666666666667,
+    "reversal_share_v64_sd1": 0.0,
+    "reversal_share_v64_sd2": 0.0,
+    "reversal_share_v64_sd4": 0.0023888888888888887
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- prompt-rank --seed 7 --out results/2204-prompt-rank.json",
+    "data_sources": [
+      {
+        "license": "n/a",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T19:44:17Z",
+    "wall_s": 1.443906712
+  }
+}

@@ -309,6 +309,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// 10 models on an accuracy ladder with independent model-specific prompt
+    /// variant shifts: share of adjacent model pairs whose order reverses
+    /// when scored on the mean of V prompt variants.
+    PromptRank {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Draw random item subsets of 50, 100, 250 and 500 from a fixed
     /// 2000-item benchmark and report how often a model pair 2 points apart
     /// keeps the full-benchmark ordering.
@@ -3684,6 +3693,36 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::PromptRank { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut share = serde_json::Map::new();
+            for sd in promptrank::SDS {
+                for v in promptrank::VARIANTS {
+                    let r = promptrank::run(seed, sd, v, promptrank::REPS);
+                    share.insert(format!("reversal_share_v{v}_sd{sd}"), serde_json::json!(r));
+                }
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "prompt_rank": share,
+                "design": {"replications": promptrank::REPS, "models": promptrank::MODELS,
+                    "accuracy_ladder": "0.60 to 0.78 in steps of 0.02", "shift_sd_points": promptrank::SDS,
+                    "variant_counts": promptrank::VARIANTS,
+                    "note": "each model gets an independent Normal(0, sd points) accuracy shift per prompt variant; the score is the true accuracy plus the mean shift over V variants; an adjacent pair is reversed when the lower-ladder model scores at or above the higher one; share is over the 9 adjacent pairs and all replications"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- prompt-rank --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "n/a"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::WinnerSet { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -4562,6 +4601,60 @@ mod contamrank {
             assert_eq!(c0, 0.0);
             assert!(t0 > 0.99);
             assert!(run(7, 500, 20, &LOWER, 0.5).0 < t0);
+        }
+    }
+}
+
+mod promptrank {
+    use crate::coverage::Rng;
+
+    pub const MODELS: usize = 10;
+    pub const SDS: [u32; 3] = [1, 2, 4];
+    pub const VARIANTS: [usize; 4] = [1, 4, 16, 64];
+    pub const REPS: usize = 20000;
+
+    fn normal(rng: &mut Rng) -> f64 {
+        let u1 = rng.unif().max(1e-12);
+        let u2 = rng.unif();
+        (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()
+    }
+
+    /// Share of adjacent ladder pairs reversed when scored on V variants.
+    pub fn run(seed: u64, sd_points: u32, v: usize, reps: usize) -> f64 {
+        let mut rng = Rng(seed ^ ((sd_points as u64) * 1000 + v as u64).wrapping_mul(0x9E37_79B9) ^ 0x5052_4B);
+        let sd = sd_points as f64 / 100.0;
+        let (mut rev, mut tot) = (0usize, 0usize);
+        for _ in 0..reps {
+            let mut prev = f64::NAN;
+            for m in 0..MODELS {
+                let mut shift = 0.0;
+                for _ in 0..v { shift += sd * normal(&mut rng); }
+                let score = 0.60 + 0.02 * m as f64 + shift / v as f64;
+                if m > 0 {
+                    tot += 1;
+                    if prev >= score { rev += 1; }
+                }
+                prev = score;
+            }
+        }
+        rev as f64 / tot as f64
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn deterministic_and_proportion() {
+            let a = run(7, 2, 1, 200);
+            assert_eq!(a, run(7, 2, 1, 200));
+            assert!((0.0..=1.0).contains(&a));
+        }
+
+        #[test]
+        fn more_variants_reverse_less_and_no_noise_never_reverses() {
+            assert!(run(7, 2, 16, 2000) < run(7, 2, 1, 2000));
+            assert_eq!(run(7, 0, 1, 200), 0.0);
         }
     }
 }

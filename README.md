@@ -523,3 +523,13 @@ at 1 run and 0.8334 at 20 runs (`/seed_item/item_share_n500_r5`,
 results file). The pre-registered floor of 0.80 at 5 runs was not met, so the
 hypothesis is refuted: at that run count the run term is the larger part. At
 1 run the run term is design-fixed, not estimated. Synthetic data only.
+
+## Rank reversals across prompt variants
+
+`bench-report prompt-rank --seed 7 --out results/2204-prompt-rank.json`
+simulates 10 models on an accuracy ladder (0.60 to 0.78, steps of 0.02), each
+with an independent per-variant accuracy shift, over 20000 replications. At a
+shift SD of 2 points, scoring on one prompt variant reverses 0.24099 of
+adjacent model pairs and the mean of 16 variants reverses 0.00257
+(`/prompt_rank/reversal_share_v1_sd2` and `/prompt_rank/reversal_share_v16_sd2`
+in the results file). All pre-registered bounds held. Synthetic data only.

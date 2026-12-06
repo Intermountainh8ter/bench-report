@@ -582,3 +582,16 @@ Metric: /seed_item/item_share_n500_r5. Expected: at or above 0.80, range
 0.80 to 1.0.
 
 Falsifier: mean item share at 500 items and 5 runs below 0.80, at seed 7.
+
+## 2026-12-06T19:43:37Z prompt-rank proposal:ecec49450b42ba2fcb64506f32fbb0ef20b6df1b3947bacf3c8e1d3c4f603f86
+
+Hypothesis: with 10 models spaced 2 accuracy points apart and a per-model
+per-variant shift of SD 2 points, scoring on a single prompt variant reverses
+the order of 0.20 to 0.28 of adjacent pairs (theory 0.24 for a pair difference
+SD of 2.83 points), and averaging over 16 variants cuts the share below 0.08.
+
+Metric: /prompt_rank/reversal_share_v1_sd2. Expected: about 0.24, range 0.20
+to 0.28.
+
+Falsifier: a single-variant adjacent reversal share outside 0.20 to 0.28 at SD
+2 points, or a 16-variant share of 0.08 or more at SD 2 points, at seed 7.
