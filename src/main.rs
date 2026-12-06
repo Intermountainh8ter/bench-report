@@ -161,6 +161,14 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate two independent binary raters of fixed accuracy and report raw
+    /// agreement, Cohen's kappa and their gap as the label base rate rises.
+    KappaGap {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Compare a k-invariant constant-responder floor (0.38 of tasks passed on
     /// every trial) with a seeded Beta-spread model and report the first k at
     /// which the model's mean pass^k falls below the floor.
@@ -1814,6 +1822,34 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::KappaGap { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut by = serde_json::Map::new();
+            for b in kappagap::BASE_RATES {
+                let (raw, kappa) = kappagap::run(seed, b);
+                by.insert(format!("{b}"), serde_json::json!({
+                    "mean_raw_agreement": raw, "mean_kappa": kappa, "mean_gap": raw - kappa}));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "kappa_by_base_rate": by,
+                "design": {"replications": kappagap::REPS, "items": kappagap::ITEMS,
+                    "rater_accuracy": kappagap::ACC, "base_rates": kappagap::BASE_RATES,
+                    "raters": "two independent binary raters, each correct with the stated accuracy"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- kappa-gap --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::PassHatCross { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -2177,8 +2213,63 @@ mod passhatruns {
     }
 }
 
+mod kappagap {
+    use super::coverage::Rng;
+
+    pub const REPS: usize = 2000;
+    pub const ITEMS: usize = 1000;
+    pub const ACC: f64 = 0.9;
+    pub const BASE_RATES: [f64; 4] = [0.5, 0.7, 0.9, 0.95];
+
+    /// Cohen's kappa from two binary label vectors' counts; 0 when chance
+    /// agreement is 1 (kappa undefined).
+    pub fn kappa(both1: usize, a1: usize, b1: usize, n: usize) -> (f64, f64) {
+        let n = n as f64;
+        let (a1, b1) = (a1 as f64 / n, b1 as f64 / n);
+        let both0 = n - (a1 * n + b1 * n - both1 as f64);
+        let po = (both1 as f64 + both0) / n;
+        let pe = a1 * b1 + (1.0 - a1) * (1.0 - b1);
+        let k = if pe >= 1.0 { 0.0 } else { (po - pe) / (1.0 - pe) };
+        (po, k)
+    }
+
+    /// Mean raw agreement and mean kappa over REPS replications.
+    pub fn run(seed: u64, base: f64) -> (f64, f64) {
+        let mut rng = Rng(seed ^ 0x4B41_5050 ^ base.to_bits());
+        let (mut raw, mut kap) = (0.0, 0.0);
+        for _ in 0..REPS {
+            let (mut both, mut a1, mut b1) = (0usize, 0usize, 0usize);
+            for _ in 0..ITEMS {
+                let t = rng.unif() < base;
+                let a = if rng.unif() < ACC { t } else { !t };
+                let b = if rng.unif() < ACC { t } else { !t };
+                a1 += a as usize;
+                b1 += b as usize;
+                both += (a && b) as usize;
+            }
+            let (po, k) = kappa(both, a1, b1, ITEMS);
+            raw += po;
+            kap += k;
+        }
+        (raw / REPS as f64, kap / REPS as f64)
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn kappa_known_values_and_deterministic_gap() {
+        // perfect agreement, balanced: kappa 1
+        let (po, k) = super::kappagap::kappa(5, 5, 5, 10);
+        assert_eq!((po, k), (1.0, 1.0));
+        // all ones both raters: chance agreement 1, kappa defined as 0
+        assert_eq!(super::kappagap::kappa(10, 10, 10, 10), (1.0, 0.0));
+        let a = super::kappagap::run(7, 0.5);
+        assert_eq!(a, super::kappagap::run(7, 0.5));
+        let hi = super::kappagap::run(7, 0.95);
+        assert!(hi.1 < a.1);
+    }
+
     #[test]
     fn pass_hat_cross_is_deterministic_and_falls_with_k() {
         let a = super::passhatcross::run(7);

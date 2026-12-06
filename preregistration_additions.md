@@ -240,3 +240,18 @@ Metric: /summary/first_k_below_floor/c32. Expected: 3.
 Falsifier: first k below the floor at concentration 32 is not 3, or the
 crossover k at concentration 2 is less than 2 above that at concentration 32,
 at seed 7.
+
+## 2026-12-06T14:57:42Z kappa-gap proposal:054582fca21ff071e20881d316f6b2b672829ca494455034568f7c2b28b7dbd6
+
+Hypothesis: two independent binary raters, each with accuracy 0.9 against the
+true label, 1000 items per replication and 2000 replications: mean raw
+agreement stays within 0.02 of 0.82 at every base rate from 0.5 to 0.95,
+while mean Cohen's kappa falls from at least 0.60 at base rate 0.5 to at most
+0.30 at base rate 0.95.
+
+Metric: /kappa_by_base_rate/0.95/mean_kappa. Expected: about 0.25 (range 0.20
+to 0.30).
+
+Falsifier: mean kappa at base rate 0.95 above 0.30, or mean kappa at base rate
+0.5 below 0.60, or raw agreement moving more than 0.02 across base rates, at
+seed 7.

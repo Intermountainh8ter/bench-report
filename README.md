@@ -225,3 +225,13 @@ repeats the constant-responder floor comparison (floor 0.38, per-task mean
 4 and 3 respectively, a gap of 2 between concentration 2 and 32
 (`/summary/first_k_below_floor` and `/summary/crossover_gap_c2_minus_c32` in
 the results file). The pre-registered prediction held. Synthetic data only.
+
+## Raw agreement against Cohen's kappa
+
+`bench-report kappa-gap --seed 7 --out results/2141-kappa-gap.json`
+simulates two independent binary raters, each with accuracy 0.9 against the
+true label, over 1000 items and 2000 replications. Mean raw agreement is
+0.8198894999999992 at base rate 0.95 and 0.819751999999999 at base rate 0.5,
+while mean kappa falls from 0.6392799431405017 to 0.2523328971629138 (gap
+0.5675566028370853 at base rate 0.95; `/kappa_by_base_rate` in the results
+file). All pre-registered bounds held. Synthetic data only.

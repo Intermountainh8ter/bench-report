@@ -1,0 +1,51 @@
+{
+  "design": {
+    "base_rates": [
+      0.5,
+      0.7,
+      0.9,
+      0.95
+    ],
+    "items": 1000,
+    "rater_accuracy": 0.9,
+    "raters": "two independent binary raters, each correct with the stated accuracy",
+    "replications": 2000
+  },
+  "kappa_by_base_rate": {
+    "0.5": {
+      "mean_gap": 0.1804720568594973,
+      "mean_kappa": 0.6392799431405017,
+      "mean_raw_agreement": 0.819751999999999
+    },
+    "0.7": {
+      "mean_gap": 0.2212156581590543,
+      "mean_kappa": 0.5989413418409452,
+      "mean_raw_agreement": 0.8201569999999995
+    },
+    "0.9": {
+      "mean_gap": 0.43103594670208834,
+      "mean_kappa": 0.388588053297912,
+      "mean_raw_agreement": 0.8196240000000004
+    },
+    "0.95": {
+      "mean_gap": 0.5675566028370853,
+      "mean_kappa": 0.2523328971629138,
+      "mean_raw_agreement": 0.8198894999999992
+    }
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- kappa-gap --seed 7 --out results/2141-kappa-gap.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T14:58:15Z",
+    "wall_s": 0.080720942
+  }
+}
