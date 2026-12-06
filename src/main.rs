@@ -177,6 +177,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate binary judge trials with a per-trial flip probability and
+    /// report the smallest odd trial count whose majority vote agrees with the
+    /// 51-trial majority in at least 95% of items.
+    MajorityVote {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate a fixed Beta task pool scored over k independent whole-agent
     /// runs and report how often two independent k-run averages give opposite
     /// release-gate verdicts, for k from 1 to 16.
@@ -1556,6 +1565,7 @@ mod rungateflip {
 
     #[cfg(test)]
     mod tests {
+
         use super::*;
 
         #[test]
@@ -1854,6 +1864,58 @@ mod passhatfloor {
     /// Smallest k (1-based) whose constant-minus-stochastic gap exceeds MARGIN.
     pub fn first_separation(con: &[f64], sto: &[f64]) -> Option<usize> {
         (0..con.len()).find(|&i| con[i] - sto[i] > MARGIN).map(|i| i + 1)
+    }
+}
+
+mod majvote {
+    use super::coverage::Rng;
+
+    pub const ITEMS: usize = 2000;
+    pub const REF: usize = 51;
+    pub const BOOT: usize = 200;
+    pub const THRESH: f64 = 0.95;
+    pub const MAX_N: usize = 31;
+    pub const FLIPS: [(&str, f64); 3] = [("0_05", 0.05), ("0_2", 0.2), ("0_4", 0.4)];
+
+    pub struct Out {
+        pub trials: Option<usize>,
+        pub agree: f64,
+        pub ci_lo: f64,
+        pub ci_hi: f64,
+    }
+
+    /// Per-item agreement flags (majority of first n trials equals the
+    /// majority of REF trials) for every odd n up to MAX_N.
+    fn flags(rng: &mut Rng, flip: f64) -> Vec<Vec<bool>> {
+        (0..ITEMS)
+            .map(|_| {
+                let t: Vec<bool> = (0..REF).map(|_| rng.unif() < flip).collect();
+                let refv = t.iter().filter(|&&x| x).count() * 2 > REF;
+                (1..=MAX_N)
+                    .step_by(2)
+                    .map(|n| (t[..n].iter().filter(|&&x| x).count() * 2 > n) == refv)
+                    .collect()
+            })
+            .collect()
+    }
+
+    pub fn run(seed: u64, flip: f64) -> Out {
+        let mut rng = Rng(seed ^ (flip * 1000.0) as u64);
+        let f = flags(&mut rng, flip);
+        let cols = f[0].len();
+        let share = |c: usize| f.iter().filter(|r| r[c]).count() as f64 / ITEMS as f64;
+        let col = (0..cols).find(|&c| share(c) >= THRESH).unwrap_or(cols - 1);
+        let found = share(col) >= THRESH;
+        let mut b: Vec<f64> = (0..BOOT)
+            .map(|_| (0..ITEMS).filter(|_| f[rng.below(ITEMS)][col]).count() as f64 / ITEMS as f64)
+            .collect();
+        b.sort_by(|x, y| x.partial_cmp(y).unwrap());
+        Out {
+            trials: found.then_some(2 * col + 1),
+            agree: share(col),
+            ci_lo: b[(BOOT as f64 * 0.025) as usize],
+            ci_hi: b[(BOOT as f64 * 0.975) as usize],
+        }
     }
 }
 
@@ -2234,6 +2296,50 @@ fn main() -> anyhow::Result<()> {
                     "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
                     "seeds": [seed],
                     "command": format!("cargo run --locked -q --release -- pass-hat-attempts --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
+        Cmd::MajorityVote { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let (mut trials, mut agree, mut lo, mut hi) = (
+                serde_json::Map::new(),
+                serde_json::Map::new(),
+                serde_json::Map::new(),
+                serde_json::Map::new(),
+            );
+            for (name, p) in majvote::FLIPS {
+                let r = majvote::run(seed, p);
+                trials.insert(format!("flip{name}"), serde_json::json!(r.trials));
+                agree.insert(format!("flip{name}"), serde_json::json!(r.agree));
+                lo.insert(format!("flip{name}"), serde_json::json!(r.ci_lo));
+                hi.insert(format!("flip{name}"), serde_json::json!(r.ci_hi));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "majority_vote": {
+                    "trials_at_95pct_flip0_05": trials["flip0_05"],
+                    "trials_at_95pct_flip0_2": trials["flip0_2"],
+                    "trials_at_95pct_flip0_4": trials["flip0_4"],
+                    "agreement_at_that_count": agree,
+                    "agreement_ci_lo": lo,
+                    "agreement_ci_hi": hi,
+                },
+                "design": {"items": majvote::ITEMS, "reference_trials": majvote::REF,
+                    "grid": "odd n, 1 to 31", "threshold": majvote::THRESH,
+                    "bootstrap_resamples": majvote::BOOT,
+                    "trial": "returns the item's minority verdict with the flip probability, independently",
+                    "note": "null means the threshold is not reached on the grid; agreement values are at the qualifying count, or at n=31 when null"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- majority-vote --seed {seed} --out {}", out.display()),
                     "hardware": "cpu",
                     "wall_s": t0.elapsed().as_secs_f64(),
                     "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
@@ -2878,6 +2984,15 @@ mod kappagap {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn majority_vote_deterministic_and_grows_with_flip() {
+        let a = crate::majvote::run(7, 0.2);
+        assert_eq!(a.trials, crate::majvote::run(7, 0.2).trials);
+        let lo = crate::majvote::run(7, 0.05).trials.unwrap();
+        assert!(lo < a.trials.unwrap());
+        assert!(crate::majvote::run(7, 0.4).trials.map_or(true, |t| t > a.trials.unwrap()));
+        assert!(a.ci_lo <= a.agree && a.agree <= a.ci_hi);
+    }
     #[test]
     fn tie_flip_deterministic_and_wider_zone_flips_less() {
         let a = super::tieflip::run(7, 0.0);

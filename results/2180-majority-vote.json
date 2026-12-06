@@ -1,0 +1,46 @@
+{
+  "design": {
+    "bootstrap_resamples": 200,
+    "grid": "odd n, 1 to 31",
+    "items": 2000,
+    "note": "null means the threshold is not reached on the grid; agreement values are at the qualifying count, or at n=31 when null",
+    "reference_trials": 51,
+    "threshold": 0.95,
+    "trial": "returns the item's minority verdict with the flip probability, independently"
+  },
+  "majority_vote": {
+    "agreement_at_that_count": {
+      "flip0_05": 0.9895,
+      "flip0_2": 0.97,
+      "flip0_4": 0.896
+    },
+    "agreement_ci_hi": {
+      "flip0_05": 0.9935,
+      "flip0_2": 0.978,
+      "flip0_4": 0.9095
+    },
+    "agreement_ci_lo": {
+      "flip0_05": 0.9855,
+      "flip0_2": 0.962,
+      "flip0_4": 0.884
+    },
+    "trials_at_95pct_flip0_05": 3,
+    "trials_at_95pct_flip0_2": 7,
+    "trials_at_95pct_flip0_4": null
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- majority-vote --seed 7 --out results/2180-majority-vote.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T17:40:20Z",
+    "wall_s": 0.012736293
+  }
+}

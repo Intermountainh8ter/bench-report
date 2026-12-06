@@ -311,3 +311,17 @@ Wilson interval 0.957 and the percentile bootstrap 0.8735
 `/coverage/percentile_bootstrap_at_n20_p0_9` in the results file). The
 pre-registered claim that Beta and Wilson differ by at least 0.01 there is
 refuted; the Beta and bootstrap parts held. Synthetic data only.
+
+## Majority-vote trial count against flip probability
+
+`bench-report majority-vote --seed 7 --out results/2180-majority-vote.json`
+simulates 2000 items per cell with binary judge trials that each return the
+item's minority verdict with a given flip probability, and finds the smallest
+odd trial count (grid 1 to 31) whose majority vote matches the 51-trial
+majority in at least 95% of items. At flip 0.05 the count is 3, at flip 0.2 it
+is 7 (agreement 0.97, interval 0.962 to 0.978), and at flip 0.4 the threshold
+is not reached on the grid (agreement 0.896 at 31 trials)
+(`/majority_vote/trials_at_95pct_flip0_05`, `/majority_vote/trials_at_95pct_flip0_2`,
+`/majority_vote/agreement_at_that_count`, `/majority_vote/agreement_ci_lo` and
+`/majority_vote/agreement_ci_hi` in the results file). All pre-registered
+bounds held. Synthetic data only.

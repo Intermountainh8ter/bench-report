@@ -340,3 +340,18 @@ percentile bootstrap below 0.90.
 Falsifier: Beta coverage at n=20, p=0.9 outside 0.90 to 0.99, or percentile
 bootstrap coverage at or above 0.90 at that cell, or Wilson and Beta coverage
 within 0.01 of each other, at seed 7.
+
+## 2026-12-06T17:40:10Z majority-vote proposal:f0ec85639903203b9d53a6656aef03316efd013cbfb1f4c6daee82c0760cb117
+
+Hypothesis: with 2000 simulated items per cell, each trial independently
+returning the item's minority verdict with probability 0.2, the smallest odd
+trial count on the grid 1,3,...,31 at which majority-of-n agrees with the
+majority-of-51 verdict in at least 95% of items is between 5 and 9, and the
+count at flip probability 0.4 is strictly larger than at 0.2 (or not reached
+on the grid).
+
+Metric: /majority_vote/trials_at_95pct_flip0_2. Expected: 7 (range 5 to 9);
+the count at flip 0.4 exceeds the count at flip 0.2.
+
+Falsifier: a smallest qualifying odd trial count at flip 0.2 below 5 or above
+9, or a count at flip 0.4 not larger than at 0.2, at seed 7.
