@@ -249,3 +249,19 @@ to 0.58237 and the first-position pick rate among decisive verdicts rises from
 `/summary/first_position_pick_rate_by_tie_width` in the results file). All
 pre-registered bounds held; the width-0 flip rate was above the 0.15 to 0.35
 range guessed in the proposal. Synthetic data only.
+
+## False separation under interval-overlap rules
+
+`bench-report overlap-rule --seed 7 --out results/2152-overlap-rule.json`
+draws two equal systems (40 tasks, Beta-distributed per-task success with mean
+0.7 and concentration 2, independent task draws) and calls them different when
+their 95% intervals do not overlap, over 2000 replications. A pooled
+Beta-posterior interval that ignores task clustering falsely separates them in
+0.0265 of runs at 3 trials per task, 0.0675 at 5, 0.1665 at 10 and 0.314 at
+20; an item-clustered bootstrap interval does so in 0.0045, 0.0075, 0.0115 and
+0.009 (`/summary/false_separation_rate_by_rule` in the results file). The
+pre-registered bound of at least 0.10 for the pooled rule at 5 trials was not
+met (0.0675), so that part of the hypothesis is refuted; the clustered
+bootstrap stayed at or below 0.05. Non-overlap is a conservative rule, so the
+pooled rule's error grows with trials per task rather than shrinking.
+Synthetic data only.

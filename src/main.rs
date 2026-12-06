@@ -161,6 +161,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate two equal systems on Beta task pools and report how often a
+    /// pooled Beta-posterior interval non-overlap rule and an item-clustered
+    /// bootstrap non-overlap rule call them different, by trials per task.
+    OverlapRule {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate a pairwise judge with fixed position bias and a tie zone and
     /// report flip rate, tie rate and first-position pick rate by tie width.
     TieFlip {
@@ -1485,6 +1494,116 @@ mod passhatci {
     }
 }
 
+mod overlaprule {
+    use super::coverage::Rng;
+    use super::passhat::{beta, MEAN, TASKS};
+
+    pub const REPS: usize = 2000;
+    pub const BOOT: usize = 200;
+    pub const CONC: f64 = 2.0;
+    pub const TRIALS: [usize; 4] = [3, 5, 10, 20];
+
+    /// ln(i!) for i in 0..=n.
+    fn ln_fact(n: usize) -> Vec<f64> {
+        let mut v = vec![0.0; n + 1];
+        for i in 1..=n {
+            v[i] = v[i - 1] + (i as f64).ln();
+        }
+        v
+    }
+
+    /// P(Beta(a, b) <= x) for integer a, b >= 1, as P(Bin(a+b-1, x) >= a).
+    fn beta_cdf(lf: &[f64], a: usize, b: usize, x: f64) -> f64 {
+        let n = a + b - 1;
+        let (lx, l1x) = (x.ln(), (1.0 - x).ln());
+        (a..=n)
+            .map(|j| (lf[n] - lf[j] - lf[n - j] + j as f64 * lx + (n - j) as f64 * l1x).exp())
+            .sum::<f64>()
+            .min(1.0)
+    }
+
+    /// Quantile of Beta(a, b) by bisection.
+    pub fn beta_quantile(lf: &[f64], a: usize, b: usize, q: f64) -> f64 {
+        let (mut lo, mut hi) = (1e-9, 1.0 - 1e-9);
+        for _ in 0..30 {
+            let mid = 0.5 * (lo + hi);
+            if beta_cdf(lf, a, b, mid) < q {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        0.5 * (lo + hi)
+    }
+
+    fn pooled_interval(lf: &[f64], s: usize, n: usize) -> (f64, f64) {
+        (beta_quantile(lf, 1 + s, 1 + n - s, 0.025), beta_quantile(lf, 1 + s, 1 + n - s, 0.975))
+    }
+
+    fn boot_interval(rng: &mut Rng, counts: &[usize], t: usize) -> (f64, f64) {
+        let n = counts.len();
+        let mut means: Vec<f64> = (0..BOOT)
+            .map(|_| (0..n).map(|_| counts[rng.below(n)]).sum::<usize>() as f64 / (n * t) as f64)
+            .collect();
+        means.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        (means[(0.025 * BOOT as f64) as usize], means[(0.975 * BOOT as f64) as usize - 1])
+    }
+
+    pub fn separated(a: (f64, f64), b: (f64, f64)) -> bool {
+        a.1 < b.0 || b.1 < a.0
+    }
+
+    fn system(rng: &mut Rng, t: usize) -> Vec<usize> {
+        (0..TASKS)
+            .map(|_| {
+                let q = beta(rng, MEAN, CONC);
+                (0..t).filter(|_| rng.unif() < q).count()
+            })
+            .collect()
+    }
+
+    /// Returns (pooled Beta false-separation rate, clustered bootstrap rate).
+    pub fn run(seed: u64, t: usize) -> (f64, f64) {
+        let mut rng = Rng(seed ^ 0x0E21_A9F0 ^ ((t as u64) << 32));
+        let lf = ln_fact(TASKS * t + 2);
+        let (mut p, mut b) = (0usize, 0usize);
+        for _ in 0..REPS {
+            let (x, y) = (system(&mut rng, t), system(&mut rng, t));
+            let n = TASKS * t;
+            let (sx, sy) = (x.iter().sum::<usize>(), y.iter().sum::<usize>());
+            p += separated(pooled_interval(&lf, sx, n), pooled_interval(&lf, sy, n)) as usize;
+            b += separated(boot_interval(&mut rng, &x, t), boot_interval(&mut rng, &y, t)) as usize;
+        }
+        (p as f64 / REPS as f64, b as f64 / REPS as f64)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn beta_quantile_matches_known_values() {
+            let lf = ln_fact(10);
+            // Beta(1,1) is uniform; Beta(2,1) has cdf x^2.
+            assert!((beta_quantile(&lf, 1, 1, 0.3) - 0.3).abs() < 1e-6);
+            assert!((beta_quantile(&lf, 2, 1, 0.25) - 0.5).abs() < 1e-6);
+        }
+
+        #[test]
+        fn separated_requires_disjoint_intervals() {
+            assert!(separated((0.1, 0.2), (0.3, 0.4)));
+            assert!(!separated((0.1, 0.35), (0.3, 0.4)));
+        }
+
+        #[test]
+        fn run_is_deterministic_and_pooled_is_the_wider_error() {
+            assert_eq!(run(7, 3), run(7, 3));
+            let (p, b) = run(7, 3);
+            assert!(p > b);
+        }
+    }
+}
+
 mod passhatfloor {
     use super::coverage::Rng;
     use super::passhat::{pass_hat_k, TASKS, TRIALS};
@@ -1821,6 +1940,36 @@ fn main() -> anyhow::Result<()> {
                     "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
                     "seeds": [seed],
                     "command": format!("cargo run --locked -q --release -- pass-hat-attempts --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
+        Cmd::OverlapRule { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let (mut pooled, mut boot) = (serde_json::Map::new(), serde_json::Map::new());
+            for t in overlaprule::TRIALS {
+                let (p, b) = overlaprule::run(seed, t);
+                pooled.insert(format!("trials_{t}"), serde_json::json!(p));
+                boot.insert(format!("trials_{t}"), serde_json::json!(b));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "summary": {"false_separation_rate_by_rule": {"pooled_beta": pooled, "clustered_bootstrap": boot}},
+                "design": {"replications": overlaprule::REPS, "tasks": passhat::TASKS,
+                    "trials_per_task": overlaprule::TRIALS, "bootstrap_resamples": overlaprule::BOOT,
+                    "task_success": "Beta, mean 0.7, concentration 2, both systems drawn from the same distribution, independent task draws",
+                    "pooled_beta": "Beta(1+successes, 1+failures) 95% equal-tailed credible interval per system over all trials; separated iff intervals do not overlap",
+                    "clustered_bootstrap": "95% percentile interval of the task-resampled mean success per system; separated iff intervals do not overlap"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q -- overlap-rule --seed {seed} --out {}", out.display()),
                     "hardware": "cpu",
                     "wall_s": t0.elapsed().as_secs_f64(),
                     "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],

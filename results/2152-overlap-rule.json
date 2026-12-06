@@ -1,0 +1,47 @@
+{
+  "design": {
+    "bootstrap_resamples": 200,
+    "clustered_bootstrap": "95% percentile interval of the task-resampled mean success per system; separated iff intervals do not overlap",
+    "pooled_beta": "Beta(1+successes, 1+failures) 95% equal-tailed credible interval per system over all trials; separated iff intervals do not overlap",
+    "replications": 2000,
+    "task_success": "Beta, mean 0.7, concentration 2, both systems drawn from the same distribution, independent task draws",
+    "tasks": 40,
+    "trials_per_task": [
+      3,
+      5,
+      10,
+      20
+    ]
+  },
+  "provenance": {
+    "command": "cargo run --locked -q -- overlap-rule --seed 7 --out results/2152-overlap-rule.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T15:40:33Z",
+    "wall_s": 8.572129698
+  },
+  "summary": {
+    "false_separation_rate_by_rule": {
+      "clustered_bootstrap": {
+        "trials_10": 0.0115,
+        "trials_20": 0.009,
+        "trials_3": 0.0045,
+        "trials_5": 0.0075
+      },
+      "pooled_beta": {
+        "trials_10": 0.1665,
+        "trials_20": 0.314,
+        "trials_3": 0.0265,
+        "trials_5": 0.0675
+      }
+    }
+  }
+}

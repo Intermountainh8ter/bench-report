@@ -268,3 +268,19 @@ to 0.15), and below half the width-0 flip rate.
 
 Falsifier: flip rate at tie width 1.0 at least half of the width-0 flip rate,
 or tie rate at width 1.0 of 0.30 or lower, at seed 7.
+
+## 2026-12-06T15:39:41Z overlap-rule proposal:64df83675248f4b04546b998502e13277d73c5d7854e049bda9716e6acf912a3
+
+Hypothesis: with two systems drawn from the same Beta task-difficulty
+distribution (40 tasks, mean 0.7, concentration 2), a pooled Beta-posterior
+95% credible-interval non-overlap rule that ignores task clustering calls the
+systems different in at least 0.10 of 2000 replications at 5 trials per task,
+while a 95% item-clustered bootstrap non-overlap rule stays at or below 0.05
+at the same setting.
+
+Metric: /summary/false_separation_rate_by_rule/pooled_beta/trials_5. Expected:
+at least 0.10 (range 0.10 to 0.6), versus at most 0.05 for the clustered
+bootstrap.
+
+Falsifier: pooled Beta false-separation rate at 5 trials below 0.10, or
+clustered bootstrap rate at 5 trials above 0.05, at seed 7.
