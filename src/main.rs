@@ -335,6 +335,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// 10 models with abstention policies scored as correct minus lambda
+    /// times wrong: share of model pairs whose order reverses against
+    /// lambda 0 over a lambda grid.
+    PenaltyRank {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// 10 models on an accuracy ladder over items of unequal per-item
     /// variance: correctly ordered share of model pairs under uniform and
     /// pilot-then-variance-proportional allocation at equal total runs.
@@ -3816,6 +3825,36 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::PenaltyRank { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let shares = penaltyrank::run(seed, penaltyrank::ITEMS, penaltyrank::REPS);
+            let mut res = serde_json::Map::new();
+            for (i, (tag, _)) in penaltyrank::LAMBDAS.iter().enumerate() {
+                res.insert(format!("lambda_{tag}"), serde_json::json!(shares[i]));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "reversal_share_by_lambda": res,
+                "design": {"replications": penaltyrank::REPS, "models": penaltyrank::MODELS,
+                    "items": penaltyrank::ITEMS,
+                    "accuracy_when_answering": "0.70 to 0.88 in 10 equal steps",
+                    "answer_rate": "1.00 to 0.55 in 10 equal steps",
+                    "lambda_grid": ["0", "0.25", "0.5", "1", "2"],
+                    "note": "each model answers each item with its answer rate and, when answering, is right with its accuracy-when-answering; score is right count minus lambda times wrong count, abstentions score zero; the same draws are scored at every lambda; a pair is reversed when its strict order at lambda is opposite to its strict order at lambda 0 (a tie at either lambda is not counted as a reversal); share is over all 45 pairs and replications"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- penalty-rank --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "n/a"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::AdaptiveAlloc { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -4783,6 +4822,73 @@ mod promptrank {
         fn more_variants_reverse_less_and_no_noise_never_reverses() {
             assert!(run(7, 2, 16, 2000) < run(7, 2, 1, 2000));
             assert_eq!(run(7, 0, 1, 200), 0.0);
+        }
+    }
+}
+
+mod penaltyrank {
+    use crate::coverage::Rng;
+
+    pub const MODELS: usize = 10;
+    pub const ITEMS: usize = 500;
+    pub const REPS: usize = 2000;
+    pub const LAMBDAS: [(&str, f64); 5] = [("0", 0.0), ("0_25", 0.25), ("0_5", 0.5), ("1", 1.0), ("2", 2.0)];
+
+    fn sgn(x: f64) -> i32 {
+        if x > 0.0 { 1 } else if x < 0.0 { -1 } else { 0 }
+    }
+
+    /// Mean share of the 45 model pairs whose strict order at each lambda is
+    /// opposite to the strict order at lambda 0.
+    pub fn run(seed: u64, items: usize, reps: usize) -> [f64; 5] {
+        let mut rng = Rng(seed ^ 0x5045_4E52);
+        let step = |m: usize| m as f64 / (MODELS - 1) as f64;
+        let acc: Vec<f64> = (0..MODELS).map(|m| 0.70 + 0.18 * step(m)).collect();
+        let rate: Vec<f64> = (0..MODELS).map(|m| 1.0 - 0.45 * step(m)).collect();
+        let mut rev = [0usize; 5];
+        for _ in 0..reps {
+            let mut right = [0f64; MODELS];
+            let mut wrong = [0f64; MODELS];
+            for _ in 0..items {
+                for m in 0..MODELS {
+                    if rng.unif() < rate[m] {
+                        if rng.unif() < acc[m] { right[m] += 1.0 } else { wrong[m] += 1.0 }
+                    }
+                }
+            }
+            for i in 0..MODELS {
+                for j in (i + 1)..MODELS {
+                    let base = sgn(right[i] - right[j]);
+                    for (k, (_, l)) in LAMBDAS.iter().enumerate() {
+                        let o = sgn((right[i] - l * wrong[i]) - (right[j] - l * wrong[j]));
+                        if base * o < 0 { rev[k] += 1; }
+                    }
+                }
+            }
+        }
+        let denom = (reps * MODELS * (MODELS - 1) / 2) as f64;
+        let mut out = [0.0; 5];
+        for k in 0..5 { out[k] = rev[k] as f64 / denom; }
+        out
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn deterministic_zero_at_lambda_zero_and_bounded() {
+            let a = run(7, 100, 20);
+            let b = run(7, 100, 20);
+            assert_eq!(a, b);
+            assert_eq!(a[0], 0.0);
+            assert!(a.iter().all(|x| (0.0..=1.0).contains(x)));
+        }
+
+        #[test]
+        fn heavy_penalty_reverses_some_pairs() {
+            let a = run(7, 500, 50);
+            assert!(a[4] > 0.0);
         }
     }
 }

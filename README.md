@@ -568,3 +568,15 @@ file); the share of tiers whose members are contiguous in the true order is
 0.93893 at 200 items and 1 at 5000 items (`/tier_contiguous_share/n200` and
 `/n5000`). The pre-registered bounds (at most 0.25 at 200 items, at least 0.60
 at 5000 items) held. Synthetic data only.
+
+## Rank reversal under a wrong-answer penalty
+
+`bench-report penalty-rank --seed 7 --out results/2211-penalty-rank.json`
+simulates 10 models on 500 items, with accuracy-when-answering rising from 0.70
+to 0.88 and answer rate falling from 1.00 to 0.55 down the ladder, scored as
+correct minus lambda times wrong over 2000 replications. The share of the 45
+model pairs whose order reverses against lambda 0 is 0.04879 at lambda 0.25,
+0.14343 at lambda 0.5, 0.47259 at lambda 1 and 0.78754 at lambda 2
+(`/reversal_share_by_lambda/lambda_0_25` through `/lambda_2` in the results
+file). The pre-registered bounds (at least 0.30 at lambda 1, non-decreasing
+across the grid) held. Synthetic data only.

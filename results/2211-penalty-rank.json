@@ -1,0 +1,39 @@
+{
+  "design": {
+    "accuracy_when_answering": "0.70 to 0.88 in 10 equal steps",
+    "answer_rate": "1.00 to 0.55 in 10 equal steps",
+    "items": 500,
+    "lambda_grid": [
+      "0",
+      "0.25",
+      "0.5",
+      "1",
+      "2"
+    ],
+    "models": 10,
+    "note": "each model answers each item with its answer rate and, when answering, is right with its accuracy-when-answering; score is right count minus lambda times wrong count, abstentions score zero; the same draws are scored at every lambda; a pair is reversed when its strict order at lambda is opposite to its strict order at lambda 0 (a tie at either lambda is not counted as a reversal); share is over all 45 pairs and replications",
+    "replications": 2000
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- penalty-rank --seed 7 --out results/2211-penalty-rank.json",
+    "data_sources": [
+      {
+        "license": "n/a",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T20:25:15Z",
+    "wall_s": 0.131385887
+  },
+  "reversal_share_by_lambda": {
+    "lambda_0": 0.0,
+    "lambda_0_25": 0.04878888888888889,
+    "lambda_0_5": 0.14343333333333333,
+    "lambda_1": 0.4725888888888889,
+    "lambda_2": 0.7875444444444445
+  }
+}

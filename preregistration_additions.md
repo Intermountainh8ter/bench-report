@@ -637,3 +637,18 @@ Metric: /tier_separated_true_pair_share/n200. Expected: between 0.0 and 0.25
 
 Falsifier: a separated share above 0.25 at n=200, or below 0.60 at n=5000, at
 seed 7.
+
+## 2026-12-06T20:24:30Z penalty-rank proposal:66318a343f5f0bf6245f2fecb1e94598beefd8cf7f630ae0d835a6fcde6c57dd
+
+Hypothesis: with 10 models on 500 items whose accuracy-when-answering rises
+from 0.70 to 0.88 while answer rate falls from 1.00 to 0.55 down the ladder,
+the share of the 45 model pairs whose order under correct minus lambda times
+wrong differs from the order at lambda 0 is at least 0.30 at lambda 1 (mean
+over 2000 replications, seed 7), and is non-decreasing across the lambda grid
+0, 0.25, 0.5, 1, 2.
+
+Metric: /reversal_share_by_lambda/lambda_1. Expected: at least 0.30; at
+lambda 0 it is 0 by construction.
+
+Falsifier: a mean reversal share below 0.30 at lambda 1, or a share that
+decreases between two adjacent lambda grid points, at seed 7.
