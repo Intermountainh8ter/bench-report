@@ -239,6 +239,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Score M equal-accuracy models on shared items and report the share of
+    /// replications with at least one false pairwise separation, uncorrected
+    /// and with Holm correction, for M=4, 8 and 16.
+    PairsFwer {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate a judge with sensitivity 0.9 and specificity 0.8 and report
     /// bias and 95% coverage of the raw rate and the Rogan-Gladen estimate.
     RoganGladen {
@@ -2240,6 +2249,92 @@ mod winnercurse {
     }
 }
 
+mod pairsfwer {
+    use crate::coverage::Rng;
+
+    pub const REPS: usize = 2000;
+    pub const ITEMS: usize = 200;
+    pub const ACC: f64 = 0.7;
+    pub const ALPHA: f64 = 0.05;
+    pub const MS: [usize; 3] = [4, 8, 16];
+
+    /// Complementary error function, Abramowitz-Stegun 7.1.26 (abs error < 1.5e-7).
+    fn erfc(x: f64) -> f64 {
+        let t = 1.0 / (1.0 + 0.3275911 * x);
+        let poly = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+        poly * (-x * x).exp()
+    }
+
+    /// Two-sided p-value of the McNemar z test on discordant counts b, c.
+    pub fn mcnemar_p(b: usize, c: usize) -> f64 {
+        if b + c == 0 {
+            return 1.0;
+        }
+        let z = (b as f64 - c as f64).abs() / ((b + c) as f64).sqrt();
+        erfc(z / std::f64::consts::SQRT_2)
+    }
+
+    /// True if Holm's step-down procedure rejects at least one hypothesis.
+    pub fn holm_rejects_any(p: &mut [f64], alpha: f64) -> bool {
+        p.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let m = p.len();
+        p.first().map_or(false, |&p0| p0 <= alpha / m as f64)
+    }
+
+    /// (uncorrected, Holm) shares of replications with at least one false separation.
+    pub fn run(seed: u64, models: usize) -> (f64, f64) {
+        let mut rng = Rng(seed ^ ((models as u64) << 20) ^ 0xFE11);
+        let (mut unc, mut holm) = (0usize, 0usize);
+        for _ in 0..REPS {
+            let hits: Vec<Vec<bool>> = (0..models)
+                .map(|_| (0..ITEMS).map(|_| rng.unif() < ACC).collect())
+                .collect();
+            let mut ps = Vec::with_capacity(models * (models - 1) / 2);
+            for i in 0..models {
+                for j in i + 1..models {
+                    let (mut b, mut c) = (0, 0);
+                    for k in 0..ITEMS {
+                        match (hits[i][k], hits[j][k]) {
+                            (true, false) => b += 1,
+                            (false, true) => c += 1,
+                            _ => {}
+                        }
+                    }
+                    ps.push(mcnemar_p(b, c));
+                }
+            }
+            if ps.iter().any(|&p| p < ALPHA) {
+                unc += 1;
+            }
+            if holm_rejects_any(&mut ps, ALPHA) {
+                holm += 1;
+            }
+        }
+        (unc as f64 / REPS as f64, holm as f64 / REPS as f64)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn p_values_and_holm() {
+            assert!((mcnemar_p(30, 10) - 0.00157).abs() < 1e-3);
+            assert_eq!(mcnemar_p(0, 0), 1.0);
+            assert!(holm_rejects_any(&mut [0.01, 0.9], 0.05));
+            assert!(!holm_rejects_any(&mut [0.03, 0.9], 0.05));
+        }
+
+        #[test]
+        fn deterministic_and_grows_with_models() {
+            let a = run(7, 4);
+            assert_eq!(a, run(7, 4));
+            assert!(a.1 <= a.0);
+            assert!(run(7, 8).0 > a.0);
+        }
+    }
+}
+
 mod top1items {
     use crate::coverage::Rng;
 
@@ -3029,6 +3124,35 @@ fn main() -> anyhow::Result<()> {
                     "hardware": "cpu",
                     "wall_s": t0.elapsed().as_secs_f64(),
                     "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
+        Cmd::PairsFwer { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let (mut unc, mut holm) = (serde_json::Map::new(), serde_json::Map::new());
+            for m in pairsfwer::MS {
+                let (u, h) = pairsfwer::run(seed, m);
+                unc.insert(format!("m{m}"), serde_json::json!(u));
+                holm.insert(format!("m{m}"), serde_json::json!(h));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "false_claim_rate": {"uncorrected": unc, "holm": holm},
+                "design": {"replications": pairsfwer::REPS, "items": pairsfwer::ITEMS,
+                    "models": pairsfwer::MS, "true_accuracy": pairsfwer::ACC, "alpha": pairsfwer::ALPHA,
+                    "test": "two-sided McNemar z test on discordant counts, normal p-value, all pairs",
+                    "note": "models score independent draws on each item; a false claim is any rejected pair, every pair having equal true accuracy"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked --release -q -- pairs-fwer --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "n/a"}],
                 },
             });
             if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }

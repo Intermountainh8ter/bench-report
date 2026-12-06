@@ -1,0 +1,42 @@
+{
+  "design": {
+    "alpha": 0.05,
+    "items": 200,
+    "models": [
+      4,
+      8,
+      16
+    ],
+    "note": "models score independent draws on each item; a false claim is any rejected pair, every pair having equal true accuracy",
+    "replications": 2000,
+    "test": "two-sided McNemar z test on discordant counts, normal p-value, all pairs",
+    "true_accuracy": 0.7
+  },
+  "false_claim_rate": {
+    "holm": {
+      "m16": 0.0305,
+      "m4": 0.0385,
+      "m8": 0.0305
+    },
+    "uncorrected": {
+      "m16": 0.848,
+      "m4": 0.199,
+      "m8": 0.5335
+    }
+  },
+  "provenance": {
+    "command": "cargo run --locked --release -q -- pairs-fwer --seed 7 --out results/2193-pairs-fwer.json",
+    "data_sources": [
+      {
+        "license": "n/a",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T18:44:39Z",
+    "wall_s": 0.189703987
+  }
+}

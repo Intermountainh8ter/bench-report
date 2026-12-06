@@ -459,3 +459,15 @@ Metric: /top1_correct_by_items/200. Expected: at most 0.35, between 0.10 and 0.3
 
 Falsifier: top-1 correctness at 200 items above 0.35, or at 1000 items below
 0.60, at seed 7.
+
+## 2026-12-06T18:43:44Z pairs-fwer proposal:4fa306b337cbbc6f490c4202a2fb9806f0295b66715292e68056bcf59b213da4
+
+Hypothesis: with 200 shared items and true accuracy 0.7 for all models
+(independent items per model), an uncorrected all-pairs paired McNemar-style
+test at alpha 0.05 yields at least one false separation in at least 0.50 of
+2000 replications at M=8, while Holm correction keeps it at or below 0.08.
+
+Metric: /false_claim_rate/uncorrected/m8. Expected: at least 0.50, between 0.50 and 1.0.
+
+Falsifier: uncorrected false-claim rate at M=8 below 0.50, or Holm rate at
+M=8 above 0.08, at seed 7.

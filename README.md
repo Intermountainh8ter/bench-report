@@ -421,3 +421,13 @@ observed top model is 0.4726 at 50 items, 0.5264 at 200 and 0.6377 at 1000
 (`/mean_bootstrap_rank1_prob_by_items`). The pre-registered floor of 0.60 at
 1000 items was not met, so that part of the hypothesis is refuted; the other
 two bounds held. Synthetic data only.
+
+## Family-wise false claims across all model pairs
+
+`bench-report pairs-fwer --seed 7 --out results/2193-pairs-fwer.json`
+scores M models with identical true accuracy 0.7 on 200 items and tests every
+pair with a two-sided McNemar z test at alpha 0.05, over 2000 replications.
+The uncorrected false-claim rate is 0.5335 at M=8 and 0.848 at M=16; with Holm
+correction it is 0.0305 at M=8 (`/false_claim_rate/uncorrected/m8`,
+`/false_claim_rate/uncorrected/m16` and `/false_claim_rate/holm/m8` in the
+results file). All pre-registered bounds held. Synthetic data only.
