@@ -37,6 +37,16 @@ a 95% half-width of at most 0.05). The stopped interval excludes the
 post-drift accuracy in 0.612 of 2000 runs at step 0.20 and 0.0485 at step 0.00
 (`/false_stop_rate_by_drift` in the results file). Synthetic data only.
 
+## pass^k under unequal task difficulty
+
+`bench-report pass-hat --seed 7 --out results/2030-pass-hat-spread.json`
+draws 40 tasks with 8 trials each, per-task success Beta-distributed with mean
+0.7, and compares the tau-bench pass^k estimator with p^k from the pool's
+observed mean over 2000 replications. At k=4 the gap is 0.1718 for a
+high-spread pool (concentration 2) and 0.0012 for a low-spread pool
+(concentration 200); at k=8 it is 0.2327 and 0.0017 (`/pass_hat_k` in the
+results file). Synthetic data only.
+
 ## Why Rust
 
 Every tool in this suite is Rust. A shell `make_report` would have

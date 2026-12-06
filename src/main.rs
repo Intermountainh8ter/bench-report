@@ -100,6 +100,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate seeded task pools with Beta-distributed per-task success of
+    /// equal mean and varying spread, and report the gap between the
+    /// tau-bench pass^k estimator and p^k from the pool mean.
+    PassHat {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
 }
 
 fn walk(p: &PathBuf, acc: &mut Vec<PathBuf>) -> anyhow::Result<()> {
@@ -818,6 +827,79 @@ mod driftstop {
     }
 }
 
+mod passhat {
+    use super::coverage::Rng;
+
+    pub const REPS: usize = 2000;
+    pub const TASKS: usize = 40;
+    pub const TRIALS: usize = 8;
+    pub const MEAN: f64 = 0.7;
+
+    fn normal(rng: &mut Rng) -> f64 {
+        let u = rng.unif().max(1e-300);
+        (-2.0 * u.ln()).sqrt() * (std::f64::consts::TAU * rng.unif()).cos()
+    }
+
+    /// Marsaglia-Tsang gamma(shape, 1), shape > 0.
+    fn gamma(rng: &mut Rng, shape: f64) -> f64 {
+        if shape < 1.0 {
+            return gamma(rng, shape + 1.0) * rng.unif().max(1e-300).powf(1.0 / shape);
+        }
+        let d = shape - 1.0 / 3.0;
+        let c = 1.0 / (9.0 * d).sqrt();
+        loop {
+            let x = normal(rng);
+            let v = (1.0 + c * x).powi(3);
+            if v <= 0.0 {
+                continue;
+            }
+            let u = rng.unif().max(1e-300);
+            if u.ln() < 0.5 * x * x + d - d * v + d * v.ln() {
+                return d * v;
+            }
+        }
+    }
+
+    pub fn beta(rng: &mut Rng, mean: f64, conc: f64) -> f64 {
+        let a = gamma(rng, mean * conc);
+        let b = gamma(rng, (1.0 - mean) * conc);
+        a / (a + b)
+    }
+
+    /// tau-bench estimator: mean over tasks of C(c,k)/C(n,k).
+    pub fn pass_hat_k(successes: &[usize], n: usize, k: usize) -> f64 {
+        let mut tot = 0.0;
+        for &c in successes {
+            let mut r = 1.0;
+            for j in 0..k {
+                r *= if c > j { (c - j) as f64 / (n - j) as f64 } else { 0.0 };
+            }
+            tot += r;
+        }
+        tot / successes.len() as f64
+    }
+
+    /// Returns (mean pass^k, mean p^k from observed pool mean, mean gap).
+    pub fn run(seed: u64, conc: f64, k: usize) -> (f64, f64, f64) {
+        let mut rng = Rng(seed ^ (conc * 1000.0) as u64);
+        let (mut ph, mut pk, mut gap) = (0.0, 0.0, 0.0);
+        for _ in 0..REPS {
+            let mut cs = Vec::with_capacity(TASKS);
+            for _ in 0..TASKS {
+                let q = beta(&mut rng, MEAN, conc);
+                cs.push((0..TRIALS).filter(|_| rng.unif() < q).count());
+            }
+            let p = cs.iter().sum::<usize>() as f64 / (TASKS * TRIALS) as f64;
+            let h = pass_hat_k(&cs, TRIALS, k);
+            ph += h;
+            pk += p.powi(k as i32);
+            gap += h - p.powi(k as i32);
+        }
+        let r = REPS as f64;
+        (ph / r, pk / r, gap / r)
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.command {
@@ -919,6 +1001,37 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::PassHat { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut doc_k = serde_json::Map::new();
+            for (name, conc) in [("high_spread", 2.0), ("low_spread", 200.0)] {
+                for k in [4usize, 8] {
+                    let (ph, pk, gap) = passhat::run(seed, conc, k);
+                    doc_k.insert(format!("gap_k{k}_{name}"), gap.into());
+                    doc_k.insert(format!("pass_hat_k{k}_{name}"), ph.into());
+                    doc_k.insert(format!("iid_pk_k{k}_{name}"), pk.into());
+                }
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "pass_hat_k": doc_k,
+                "design": {"replications": passhat::REPS, "tasks": passhat::TASKS, "trials": passhat::TRIALS,
+                    "true_mean": passhat::MEAN, "concentration_high_spread": 2.0, "concentration_low_spread": 200.0,
+                    "gap": "mean over replications of (tau-bench pass^k estimate minus p^k from the pool's observed mean success)"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- pass-hat --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::Dashboard { config, base, out } => render_dashboard(&config, &base, &out)?,
         Cmd::Manifest { paths, out, check } => {
             let fresh = build_manifest(&paths)?;
@@ -981,6 +1094,21 @@ mod tests {
         assert_eq!(a, driftstop::run(7, 0.0));
         let b = driftstop::run(7, 0.3);
         assert!(b.0 > a.0);
+    }
+
+    #[test]
+    fn passhat_is_deterministic_and_spread_raises_gap() {
+        let a = passhat::run(7, 200.0, 4);
+        assert_eq!(a, passhat::run(7, 200.0, 4));
+        let b = passhat::run(7, 2.0, 4);
+        assert!(b.2 > a.2);
+    }
+
+    #[test]
+    fn passhat_estimator_matches_hand_values() {
+        // c=4 of n=4, k=2 -> 1; c=2 of n=4, k=2 -> 1/6; c=0 -> 0
+        let v = passhat::pass_hat_k(&[4, 2, 0], 4, 2);
+        assert!((v - (1.0 + 1.0 / 6.0) / 3.0).abs() < 1e-12);
     }
 
     #[test]

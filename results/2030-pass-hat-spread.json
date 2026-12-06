@@ -1,0 +1,40 @@
+{
+  "design": {
+    "concentration_high_spread": 2.0,
+    "concentration_low_spread": 200.0,
+    "gap": "mean over replications of (tau-bench pass^k estimate minus p^k from the pool's observed mean success)",
+    "replications": 2000,
+    "tasks": 40,
+    "trials": 8,
+    "true_mean": 0.7
+  },
+  "pass_hat_k": {
+    "gap_k4_high_spread": 0.17179812226249133,
+    "gap_k4_low_spread": 0.0011866447437898938,
+    "gap_k8_high_spread": 0.23269170777376094,
+    "gap_k8_low_spread": 0.001657393484050241,
+    "iid_pk_k4_high_spread": 0.24800205630893668,
+    "iid_pk_k4_low_spread": 0.24411228382763805,
+    "iid_pk_k8_high_spread": 0.06587079222623823,
+    "iid_pk_k8_low_spread": 0.06088010651594946,
+    "pass_hat_k4_high_spread": 0.4198001785714276,
+    "pass_hat_k4_low_spread": 0.24529892857142882,
+    "pass_hat_k8_high_spread": 0.29856249999999973,
+    "pass_hat_k8_low_spread": 0.06253750000000009
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- pass-hat --seed 7 --out results/2030-pass-hat-spread.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T04:50:44Z",
+    "wall_s": 0.061847067
+  }
+}

@@ -30,3 +30,16 @@ Metric: /false_stop_rate_by_drift/0.20. Expected direction: at least 0.30.
 Step 0.00 at most 0.10.
 
 Falsifier: false-stop rate at step 0.20 below 0.20, or at step 0.00 above 0.15.
+
+## 2026-12-06T04:50:30Z pass-hat-spread proposal:9816114b5a33f04e38edf5729e38f8a2013feffc8a52498c1258f8220dc65953
+
+Hypothesis: with mean per-task success fixed at 0.7, 40 tasks and 8 trials
+each, a high-spread Beta pool (concentration 2) gives a tau-bench pass^k
+estimate at k=4 at least 0.10 above the i.i.d. p^k value computed from the
+pool's observed mean, while a low-spread pool (concentration 200) stays
+within 0.03 of it, averaged over 2000 seeded replications.
+
+Metric: /pass_hat_k/gap_k4_high_spread. Expected direction: positive, at
+least 0.10.
+
+Falsifier: high-spread gap at k=4 below 0.10, or low-spread gap above 0.03.
