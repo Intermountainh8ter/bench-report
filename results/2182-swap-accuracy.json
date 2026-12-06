@@ -1,0 +1,50 @@
+{
+  "design": {
+    "accuracy": [
+      0.6,
+      0.7,
+      0.8,
+      0.9,
+      0.95,
+      0.99
+    ],
+    "bias_detect": 0.1,
+    "bias_false_flag": 0.0,
+    "flag": "inconsistent-pair share above the threshold",
+    "judge": "each verdict is forced to the first-shown answer with probability bias, else picks the better answer with probability accuracy",
+    "pairs": 100,
+    "replications": 3000,
+    "threshold": 0.15
+  },
+  "detection_rate_by_accuracy": {
+    "0.60": 1.0,
+    "0.70": 1.0,
+    "0.80": 1.0,
+    "0.90": 0.984,
+    "0.95": 0.7003333333333334,
+    "0.99": 0.11533333333333333
+  },
+  "false_flag_rate_by_accuracy": {
+    "0.60": 1.0,
+    "0.70": 1.0,
+    "0.80": 1.0,
+    "0.90": 0.7413333333333333,
+    "0.95": 0.026,
+    "0.99": 0.0
+  },
+  "provenance": {
+    "command": "cargo run --locked --release -q -- swap-accuracy --seed 7 --out results/2182-swap-accuracy.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T17:47:29Z",
+    "wall_s": 0.040538512
+  }
+}

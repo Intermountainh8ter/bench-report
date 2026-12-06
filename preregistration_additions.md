@@ -355,3 +355,16 @@ the count at flip 0.4 exceeds the count at flip 0.2.
 
 Falsifier: a smallest qualifying odd trial count at flip 0.2 below 5 or above
 9, or a count at flip 0.4 not larger than at 0.2, at seed 7.
+
+## 2026-12-06T17:47:12Z swap-accuracy proposal:1b25f591c4c9734cfbea18fbc4e52837e131cbf83035dbeca9781e0bf091c4a0
+
+Hypothesis: at fixed position bias 0.10, 100 pairs and threshold 0.15, a
+judge with base accuracy 0.99 is flagged in at most 0.30 of 3000 replications
+(0.7003 at accuracy 0.95 in result 2041), so the swap test misses a real bias
+at high accuracy; at accuracy 0.60 the bias-0 false-flag rate is at least 0.90.
+
+Metric: /detection_rate_by_accuracy/0.99. Expected: about 0.14 (range 0.05 to
+0.30).
+
+Falsifier: a detection rate above 0.30 at accuracy 0.99 (bias 0.10, 100
+pairs), or a bias-0 false-flag rate below 0.90 at accuracy 0.60, at seed 7.

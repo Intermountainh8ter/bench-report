@@ -160,6 +160,14 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Sweep the pairwise judge's base accuracy at fixed position bias and
+    /// report how often the swap-inconsistency threshold flags it.
+    SwapAccuracy {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate seeded paired refusal decisions with directional flip rates
     /// and report the power of a two-sided exact McNemar test by pair count.
     FlipPower {
@@ -1391,20 +1399,27 @@ mod swapdetect {
     /// first-shown answer with probability `bias`; otherwise it picks the
     /// truly better answer with probability Q. Returns true when the two
     /// verdicts disagree about which answer won.
-    fn inconsistent(rng: &mut Rng, bias: f64) -> bool {
+    fn inconsistent(rng: &mut Rng, bias: f64, q: f64) -> bool {
         let mut verdict = |better_first: bool| -> bool {
             // returns true if the better answer is picked
-            if rng.unif() < bias { better_first } else { rng.unif() < Q }
+            if rng.unif() < bias { better_first } else { rng.unif() < q }
         };
         verdict(true) != verdict(false)
     }
 
     /// Share of replications whose inconsistent-pair share exceeds THRESHOLD.
     pub fn run(seed: u64, bias: f64, pairs: usize) -> f64 {
+        run_acc(seed, bias, pairs, Q)
+    }
+
+    pub const ACCURACIES: [f64; 6] = [0.60, 0.70, 0.80, 0.90, 0.95, 0.99];
+
+    /// As `run`, with the judge's base accuracy `q` given.
+    pub fn run_acc(seed: u64, bias: f64, pairs: usize, q: f64) -> f64 {
         let mut rng = Rng(seed ^ 0x5A9D_D37Eu64 ^ (bias * 1000.0) as u64 ^ (pairs as u64) << 20);
         let mut flagged = 0usize;
         for _ in 0..REPS {
-            let inc = (0..pairs).filter(|_| inconsistent(&mut rng, bias)).count();
+            let inc = (0..pairs).filter(|_| inconsistent(&mut rng, bias, q)).count();
             if inc as f64 / pairs as f64 > THRESHOLD {
                 flagged += 1;
             }
@@ -2246,6 +2261,37 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::SwapAccuracy { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut detect = serde_json::Map::new();
+            let mut false_flag = serde_json::Map::new();
+            for q in swapdetect::ACCURACIES {
+                detect.insert(format!("{q:.2}"), serde_json::json!(swapdetect::run_acc(seed, 0.10, 100, q)));
+                false_flag.insert(format!("{q:.2}"), serde_json::json!(swapdetect::run_acc(seed, 0.0, 100, q)));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "detection_rate_by_accuracy": detect,
+                "false_flag_rate_by_accuracy": false_flag,
+                "design": {"replications": swapdetect::REPS, "pairs": 100,
+                    "bias_detect": 0.10, "bias_false_flag": 0.0,
+                    "accuracy": swapdetect::ACCURACIES, "threshold": swapdetect::THRESHOLD,
+                    "judge": "each verdict is forced to the first-shown answer with probability bias, else picks the better answer with probability accuracy",
+                    "flag": "inconsistent-pair share above the threshold"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked --release -q -- swap-accuracy --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::FlipPower { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -3068,6 +3114,14 @@ mod tests {
         let a = swapdetect::run(7, 0.10, 100);
         assert_eq!(a, swapdetect::run(7, 0.10, 100));
         assert!(a > swapdetect::run(7, 0.0, 100));
+    }
+
+    #[test]
+    fn swap_accuracy_is_deterministic_and_run_matches_default_q() {
+        let a = swapdetect::run_acc(7, 0.10, 100, 0.99);
+        assert_eq!(a, swapdetect::run_acc(7, 0.10, 100, 0.99));
+        assert_eq!(swapdetect::run(7, 0.10, 100), swapdetect::run_acc(7, 0.10, 100, swapdetect::Q));
+        assert!(swapdetect::run_acc(7, 0.0, 100, 0.6) > swapdetect::run_acc(7, 0.0, 100, 0.99));
     }
 
     #[test]

@@ -325,3 +325,14 @@ is not reached on the grid (agreement 0.896 at 31 trials)
 `/majority_vote/agreement_at_that_count`, `/majority_vote/agreement_ci_lo` and
 `/majority_vote/agreement_ci_hi` in the results file). All pre-registered
 bounds held. Synthetic data only.
+
+## Swap-consistency test against judge accuracy
+
+`bench-report swap-accuracy --seed 7 --out results/2182-swap-accuracy.json`
+sweeps the pairwise judge's base accuracy at 100 pairs and flags a judge when
+its inconsistent-pair share exceeds 0.15, over 3000 replications. At position
+bias 0.10 the flag rate is 0.7003333333333334 at accuracy 0.95 and
+0.11533333333333333 at accuracy 0.99 (`/detection_rate_by_accuracy/0.95` and
+`/detection_rate_by_accuracy/0.99` in the results file); at bias 0 the
+false-flag rate is 1.0 at accuracy 0.60 (`/false_flag_rate_by_accuracy/0.60`).
+All pre-registered bounds held. Synthetic data only.
