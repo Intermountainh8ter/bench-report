@@ -68,6 +68,16 @@ to 0.40425 at rho 0 (gain 0.134) and from 0.1745 to 0.23725 at rho 0.75 (gain
 results file). The pre-registered ceiling of 0.05 at rho 0.75 was exceeded, so
 that part of the hypothesis is refuted. Synthetic data only.
 
+## pass^k estimator error against attempts per task
+
+`bench-report pass-hat-attempts --seed 7 --out results/2033-pass-hat-attempts.json`
+draws 40 tasks with Beta-distributed per-task success (mean 0.7,
+concentration 2) and scores the combinatorial pass^4 estimate against the
+pool's true mean of p^4 over 2000 replications. With 4 attempts per task the
+RMSE is 0.05502 and the bias -0.00091; with 32 attempts the RMSE is 0.01702
+(`/rmse_k4/n4`, `/bias_k4/n4` and `/rmse_k4/n32` in the results file). All
+pre-registered bounds held. Synthetic data only.
+
 ## Why Rust
 
 Every tool in this suite is Rust. A shell `make_report` would have

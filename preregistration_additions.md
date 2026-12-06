@@ -69,3 +69,16 @@ Metric: /top1_gain_n5_to_n15/rho_0.75. Expected direction: positive, at most
 0.05.
 
 Falsifier: gain at rho 0.75 above 0.05, or gain at rho 0 below 0.08.
+
+## 2026-12-06T05:02:40Z pass-hat-attempts proposal:ad7ed48d7a5f30ba7237118a954e1877f6cfa7f8cc769cb4ebf87c00c790cea5
+
+Hypothesis: with 40 tasks, per-task success Beta-distributed with mean 0.7 and
+concentration 2, and k=4, the combinatorial pass^k estimator has absolute mean
+bias below 0.01 at n=4 attempts per task, and its RMSE against the pool's true
+mean of p^4 at n=4 is between 0.04 and 0.07 and at least 1.4 times its RMSE at
+n=32, over 2000 seeded replications.
+
+Metric: /rmse_k4/n4. Expected direction: RMSE between 0.04 and 0.07.
+
+Falsifier: RMSE at n=4 outside 0.04 to 0.07, absolute bias at n=4 of 0.01 or
+more, or RMSE at n=4 below 1.4 times RMSE at n=32.

@@ -1,0 +1,42 @@
+{
+  "bias_k4": {
+    "n16": -0.0009048014096145275,
+    "n32": -0.00030576043054907477,
+    "n4": -0.0009137249792486802,
+    "n8": -0.00045248034884768284
+  },
+  "design": {
+    "attempts_per_task": [
+      4,
+      8,
+      16,
+      32
+    ],
+    "k": 4,
+    "replications": 2000,
+    "task_success": "Beta, mean 0.7, concentration 2",
+    "tasks": 40,
+    "truth": "pool mean of q^4 over the drawn per-task success rates"
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- pass-hat-attempts --seed 7 --out results/2033-pass-hat-attempts.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T05:02:56Z",
+    "wall_s": 0.066656768
+  },
+  "rmse_k4": {
+    "n16": 0.023951058054139385,
+    "n32": 0.017015767775849847,
+    "n4": 0.05502069265996704,
+    "n8": 0.03485818561657185
+  }
+}

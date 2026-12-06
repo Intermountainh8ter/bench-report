@@ -127,6 +127,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate seeded Beta task pools with n attempts per task and report
+    /// bias and RMSE of the combinatorial pass^4 estimate against the pool's
+    /// true mean of p^4.
+    PassHatAttempts {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
 }
 
 fn walk(p: &PathBuf, acc: &mut Vec<PathBuf>) -> anyhow::Result<()> {
@@ -1005,6 +1014,37 @@ mod judgetop1 {
     }
 }
 
+mod passhatattempts {
+    use super::coverage::Rng;
+    use super::passhat::{beta, pass_hat_k, MEAN, TASKS};
+
+    pub const REPS: usize = 2000;
+    pub const CONC: f64 = 2.0;
+    pub const K: usize = 4;
+    pub const ATTEMPTS: [usize; 4] = [4, 8, 16, 32];
+
+    /// Returns (bias, rmse) of the pass^k estimate against the pool's true
+    /// mean of q^k, with `n` attempts per task.
+    pub fn run(seed: u64, n: usize) -> (f64, f64) {
+        let mut rng = Rng(seed ^ (n as u64).wrapping_mul(0x9E37_79B9));
+        let (mut sum, mut sq) = (0.0, 0.0);
+        for _ in 0..REPS {
+            let mut cs = Vec::with_capacity(TASKS);
+            let mut truth = 0.0;
+            for _ in 0..TASKS {
+                let q = beta(&mut rng, MEAN, CONC);
+                truth += q.powi(K as i32);
+                cs.push((0..n).filter(|_| rng.unif() < q).count());
+            }
+            let e = pass_hat_k(&cs, n, K) - truth / TASKS as f64;
+            sum += e;
+            sq += e * e;
+        }
+        let r = REPS as f64;
+        (sum / r, (sq / r).sqrt())
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.command {
@@ -1198,6 +1238,36 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::PassHatAttempts { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let (mut bias, mut rmse) = (serde_json::Map::new(), serde_json::Map::new());
+            for n in passhatattempts::ATTEMPTS {
+                let (b, r) = passhatattempts::run(seed, n);
+                bias.insert(format!("n{n}"), serde_json::json!(b));
+                rmse.insert(format!("n{n}"), serde_json::json!(r));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "rmse_k4": rmse,
+                "bias_k4": bias,
+                "design": {"replications": passhatattempts::REPS, "tasks": passhat::TASKS,
+                    "task_success": "Beta, mean 0.7, concentration 2", "k": passhatattempts::K,
+                    "attempts_per_task": passhatattempts::ATTEMPTS,
+                    "truth": "pool mean of q^4 over the drawn per-task success rates"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- pass-hat-attempts --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::Dashboard { config, base, out } => render_dashboard(&config, &base, &out)?,
         Cmd::Manifest { paths, out, check } => {
             let fresh = build_manifest(&paths)?;
@@ -1284,6 +1354,13 @@ mod tests {
         let b = judgetop1::run(7, 0.75);
         assert!(a[14] - a[4] > b[14] - b[4]);
         assert!(a[14] > a[0]);
+    }
+
+    #[test]
+    fn passhatattempts_is_deterministic_and_more_attempts_lower_rmse() {
+        let a = passhatattempts::run(7, 4);
+        assert_eq!(a, passhatattempts::run(7, 4));
+        assert!(a.1 > passhatattempts::run(7, 32).1);
     }
 
     #[test]
