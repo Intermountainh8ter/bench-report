@@ -265,3 +265,16 @@ met (0.0675), so that part of the hypothesis is refuted; the clustered
 bootstrap stayed at or below 0.05. Non-overlap is a conservative rule, so the
 pooled rule's error grows with trials per task rather than shrinking.
 Synthetic data only.
+
+## Release-gate verdict flips under re-judging
+
+`bench-report gate-flip --seed 7 --out results/2159-gate-flip.json`
+simulates 200 items with true pass rate 0.7, re-judged twice with an
+independent per-item flip probability of 0.064, and reports the share of 2000
+pools whose pass/fail gate verdict differs between the two re-judgings. With
+the threshold at the pool pass rate the gate flips in 0.159 of pools
+(`/gate_verdict/flip_fraction_at_threshold`), below the pre-registered floor of
+0.30; with the threshold 0.05 lower it still flips in 0.1125, above the
+pre-registered 0.05 ceiling (`/gate_verdict/flip_fraction_by_threshold_offset`).
+Both parts of the hypothesis are refuted. The worst case in the grid is a
+threshold 0.025 below the pool pass rate, at 0.5. Synthetic data only.

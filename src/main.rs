@@ -178,6 +178,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate re-judging the same outputs with an independent per-item flip
+    /// probability and report the share of release-gate verdicts that change,
+    /// by threshold offset below the pool pass rate.
+    GateFlip {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate two independent binary raters of fixed accuracy and report raw
     /// agreement, Cohen's kappa and their gap as the label base rate rises.
     KappaGap {
@@ -2013,6 +2022,39 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::GateFlip { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let (mut flip, mut pass) = (serde_json::Map::new(), serde_json::Map::new());
+            for o in gateflip::OFFSETS {
+                let (f, p) = gateflip::run(seed, o);
+                flip.insert(format!("{o:?}"), serde_json::json!(f));
+                pass.insert(format!("{o:?}"), serde_json::json!(p));
+            }
+            let at_pool = flip["0.0"].clone();
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "gate_verdict": {"flip_fraction_at_threshold": at_pool,
+                    "flip_fraction_by_threshold_offset": flip,
+                    "gate_pass_rate_by_threshold_offset": pass},
+                "design": {"replications": gateflip::REPS, "items": gateflip::ITEMS,
+                    "true_pass_rate": 0.7, "item_flip_probability": gateflip::FLIP_P,
+                    "threshold_offsets_below_pool_pass_rate": gateflip::OFFSETS,
+                    "gate": "passes when the judged pass rate is at least the threshold",
+                    "flip_fraction": "share of pools whose gate verdict differs between two independent re-judgings of the same outputs"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- gate-flip --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::KappaGap { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -2448,6 +2490,37 @@ mod tieflip {
     }
 }
 
+mod gateflip {
+    use super::coverage::Rng;
+
+    pub const REPS: usize = 2000;
+    pub const ITEMS: usize = 200;
+    pub const TRUE_PASS: usize = 140;
+    pub const FLIP_P: f64 = 0.064;
+    /// Threshold offsets below the pool pass rate (0.70).
+    pub const OFFSETS: [f64; 4] = [0.0, 0.025, 0.05, 0.10];
+
+    /// Judged pass count: each item's true label is flipped with FLIP_P.
+    fn judge(rng: &mut Rng) -> usize {
+        (0..ITEMS).filter(|&i| (i < TRUE_PASS) != (rng.unif() < FLIP_P)).count()
+    }
+
+    /// Share of pools whose gate verdict differs between two independent
+    /// re-judgings, and the mean gate-pass rate across both judgings.
+    pub fn run(seed: u64, offset: f64) -> (f64, f64) {
+        let mut rng = Rng(seed ^ 0x4741_5445);
+        let need = ((TRUE_PASS as f64 / ITEMS as f64 - offset) * ITEMS as f64 - 1e-9).ceil() as usize;
+        let (mut flips, mut passes) = (0usize, 0usize);
+        for _ in 0..REPS {
+            let a = judge(&mut rng) >= need;
+            let b = judge(&mut rng) >= need;
+            flips += (a != b) as usize;
+            passes += a as usize + b as usize;
+        }
+        (flips as f64 / REPS as f64, passes as f64 / (2 * REPS) as f64)
+    }
+}
+
 mod kappagap {
     use super::coverage::Rng;
 
@@ -2500,6 +2573,14 @@ mod tests {
         assert_eq!(a.tie, 0.0);
         let w = super::tieflip::run(7, 1.0);
         assert!(w.flip < a.flip && w.tie > 0.3);
+    }
+
+    #[test]
+    fn gate_flip_deterministic_and_falls_as_threshold_drops() {
+        let a = super::gateflip::run(7, 0.0);
+        assert_eq!(a, super::gateflip::run(7, 0.0));
+        let far = super::gateflip::run(7, 0.10);
+        assert!(far.0 < a.0 && far.1 > a.1);
     }
 
     #[test]

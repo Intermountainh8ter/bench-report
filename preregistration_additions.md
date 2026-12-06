@@ -284,3 +284,19 @@ bootstrap.
 
 Falsifier: pooled Beta false-separation rate at 5 trials below 0.10, or
 clustered bootstrap rate at 5 trials above 0.05, at seed 7.
+
+## 2026-12-06T16:06:31Z gate-flip proposal:6564bc29621cf54f7675d68b8fed13bee45a2f221b6b54a62420b681200b9486
+
+Hypothesis: with 200 items, true pass rate 0.70 and an independent per-item
+judge flip probability of 0.064, a gate that passes when the judged pass rate
+is at least 0.70 changes verdict between two independent re-judgings in at
+least 0.30 of 2000 simulated pools, far above the 0.064 per-item flip rate,
+and the gate flip fraction falls below 0.05 once the threshold is 0.05 or more
+below the pool pass rate.
+
+Metric: /gate_verdict/flip_fraction_at_threshold. Expected: at least 0.30
+(range 0.30 to 0.55).
+
+Falsifier: gate flip fraction at the threshold equal to the pool pass rate
+below 0.064, or still at or above 0.05 with the threshold 0.05 below the pool
+pass rate, at seed 7.

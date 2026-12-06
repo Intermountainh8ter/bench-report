@@ -1,0 +1,46 @@
+{
+  "design": {
+    "flip_fraction": "share of pools whose gate verdict differs between two independent re-judgings of the same outputs",
+    "gate": "passes when the judged pass rate is at least the threshold",
+    "item_flip_probability": 0.064,
+    "items": 200,
+    "replications": 2000,
+    "threshold_offsets_below_pool_pass_rate": [
+      0.0,
+      0.025,
+      0.05,
+      0.1
+    ],
+    "true_pass_rate": 0.7
+  },
+  "gate_verdict": {
+    "flip_fraction_at_threshold": 0.159,
+    "flip_fraction_by_threshold_offset": {
+      "0.0": 0.159,
+      "0.025": 0.5,
+      "0.05": 0.1125,
+      "0.1": 0.0
+    },
+    "gate_pass_rate_by_threshold_offset": {
+      "0.0": 0.088,
+      "0.025": 0.553,
+      "0.05": 0.94225,
+      "0.1": 1.0
+    }
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- gate-flip --seed 7 --out results/2159-gate-flip.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T16:07:20Z",
+    "wall_s": 0.020518023
+  }
+}
