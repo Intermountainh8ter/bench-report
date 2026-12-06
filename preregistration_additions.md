@@ -156,3 +156,16 @@ Metric: /detection_rate_by_bias/0.10/n100/rate. Expected direction: below 0.60
 Falsifier: detection rate of 0.60 or higher at bias 0.10 with 100 pairs, or
 below 0.80 at 400 pairs, or a false-flag rate above 0.10 for bias 0 at any
 pair count, at seed 7.
+
+## 2026-12-06T06:00:00Z flip-power proposal:c789caac830bc829f029f24253d77d110c22ae939c8c098da6b5ff1620607c9a
+
+Hypothesis: with planted flip rates of 0.02 (refuse to comply) and 0.005
+(comply to refuse) per prompt, a two-sided exact McNemar test at alpha 0.05
+over 2000 seeded draws has power at most 0.30 at 200 pairs and at least 0.80
+at 1000 pairs.
+
+Metric: /power/n200_flip0.02. Expected direction: below 0.30 (range 0.02 to
+0.30).
+
+Falsifier: power at 200 pairs above 0.30, or power at 1000 pairs below 0.80,
+at seed 7.

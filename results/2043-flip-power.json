@@ -1,0 +1,41 @@
+{
+  "design": {
+    "comply_to_refuse_rate": 0.005,
+    "pairs": [
+      200,
+      500,
+      1000,
+      2000
+    ],
+    "refuse_to_comply_rate": 0.02,
+    "replications": 2000,
+    "test": "two-sided exact McNemar (binomial on discordant pairs), alpha 0.05"
+  },
+  "false_positive_rate_equal_flips_0.005": {
+    "n1000": 0.0215,
+    "n200": 0.0005,
+    "n2000": 0.034,
+    "n500": 0.0085
+  },
+  "power": {
+    "n1000_flip0.02": 0.83,
+    "n2000_flip0.02": 0.9895,
+    "n200_flip0.02": 0.0975,
+    "n500_flip0.02": 0.4605
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- flip-power --seed 7 --out results/2043-flip-power.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T06:00:10Z",
+    "wall_s": 0.03542677
+  }
+}

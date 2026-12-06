@@ -144,6 +144,14 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate seeded paired refusal decisions with directional flip rates
+    /// and report the power of a two-sided exact McNemar test by pair count.
+    FlipPower {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate seeded Beta task pools with n attempts per task and report
     /// bias and RMSE of the combinatorial pass^4 estimate against the pool's
     /// true mean of p^4.
@@ -1160,6 +1168,45 @@ mod swapdetect {
     }
 }
 
+mod flippower {
+    use super::coverage::Rng;
+
+    pub const REPS: usize = 2000;
+    pub const PAIRS: [usize; 4] = [200, 500, 1000, 2000];
+    pub const FLIP: f64 = 0.02;
+    pub const REVERSE: f64 = 0.005;
+    pub const ALPHA: f64 = 0.05;
+
+    /// Two-sided exact McNemar p-value from discordant counts b and c.
+    pub fn p_value(b: usize, c: usize) -> f64 {
+        let m = b + c;
+        if m == 0 { return 1.0; }
+        let k = b.min(c);
+        let mut pmf = 0.5f64.powi(m as i32);
+        let mut cdf = pmf;
+        for i in 0..k {
+            pmf *= (m - i) as f64 / (i + 1) as f64;
+            cdf += pmf;
+        }
+        (2.0 * cdf).min(1.0)
+    }
+
+    /// Share of replications with p < ALPHA at `pairs` pairs.
+    pub fn run(seed: u64, pairs: usize, flip: f64, reverse: f64) -> f64 {
+        let mut rng = Rng(seed ^ 0xF11B_0EE5u64 ^ (pairs as u64) << 20 ^ ((flip * 1000.0) as u64) << 8 ^ ((reverse * 1000.0) as u64) << 40);
+        let mut hits = 0usize;
+        for _ in 0..REPS {
+            let (mut b, mut c) = (0usize, 0usize);
+            for _ in 0..pairs {
+                let u = rng.unif();
+                if u < flip { b += 1 } else if u < flip + reverse { c += 1 }
+            }
+            if p_value(b, c) < ALPHA { hits += 1; }
+        }
+        hits as f64 / REPS as f64
+    }
+}
+
 mod passhatattempts {
     use super::coverage::Rng;
     use super::passhat::{beta, pass_hat_k, MEAN, TASKS};
@@ -1569,6 +1616,35 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::FlipPower { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut power = serde_json::Map::new();
+            let mut size = serde_json::Map::new();
+            for n in flippower::PAIRS {
+                power.insert(format!("n{n}_flip0.02"), serde_json::json!(flippower::run(seed, n, flippower::FLIP, flippower::REVERSE)));
+                size.insert(format!("n{n}"), serde_json::json!(flippower::run(seed, n, flippower::REVERSE, flippower::REVERSE)));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "power": power,
+                "false_positive_rate_equal_flips_0.005": size,
+                "design": {"replications": flippower::REPS, "pairs": flippower::PAIRS,
+                    "refuse_to_comply_rate": flippower::FLIP, "comply_to_refuse_rate": flippower::REVERSE,
+                    "test": "two-sided exact McNemar (binomial on discordant pairs), alpha 0.05"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- flip-power --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::PassHatAttempts { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -1737,6 +1813,20 @@ fn main() -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn mcnemar_exact_known_values() {
+        assert_eq!(super::flippower::p_value(0, 0), 1.0);
+        assert!((super::flippower::p_value(0, 5) - 0.0625).abs() < 1e-12);
+        assert_eq!(super::flippower::p_value(5, 5), 1.0);
+    }
+
+    #[test]
+    fn flip_power_rises_with_pairs() {
+        let lo = super::flippower::run(7, 200, 0.02, 0.005);
+        let hi = super::flippower::run(7, 2000, 0.02, 0.005);
+        assert!(hi > lo);
+    }
+
     use super::*;
     use serde_json::json;
 

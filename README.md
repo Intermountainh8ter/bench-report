@@ -157,3 +157,11 @@ in the results file). The pre-registered bound of under 0.60 at 100 pairs was
 exceeded and the false-flag bound of 0.10 was exceeded at 50 pairs, so those
 parts of the hypothesis are refuted; the 400-pair bound held. Synthetic data
 only.
+
+## Power of a paired flip check
+
+`bench-report flip-power --seed 7 --out results/2043-flip-power.json`
+simulates paired refusal decisions with a refuse-to-comply flip rate of 0.02
+and a comply-to-refuse rate of 0.005 per prompt, and reports the share of 2000
+draws in which a two-sided exact McNemar test at alpha 0.05 rejects. Power is 0.0975 at 200 pairs, 0.4605 at 500 and 0.83 at 1000 (`/power/n200_flip0.02`, `/power/n500_flip0.02` and `/power/n1000_flip0.02` in the results file). All pre-registered bounds held.
+Synthetic data only.
