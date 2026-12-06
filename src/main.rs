@@ -308,6 +308,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate seeded Beta task pools of 5, 10 and 20 tasks and count how
+    /// often a run-level and a task-cluster bootstrap 95% interval on pass^4
+    /// contain the pool's true mean of q^4.
+    PassHatFew {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
 }
 
 fn walk(p: &PathBuf, acc: &mut Vec<PathBuf>) -> anyhow::Result<()> {
@@ -1739,6 +1748,58 @@ mod passhatci {
     }
 }
 
+mod passhatfew {
+    use super::coverage::Rng;
+    use super::passhat::{beta, pass_hat_k, MEAN, TRIALS};
+
+    pub const REPS: usize = 2000;
+    pub const BOOT: usize = 200;
+    pub const CONC: f64 = 2.0;
+    pub const K: usize = 4;
+    pub const TASK_COUNTS: [usize; 3] = [5, 10, 20];
+
+    fn interval(mut v: Vec<f64>) -> (f64, f64) {
+        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        (v[(v.len() as f64 * 0.025) as usize], v[(v.len() as f64 * 0.975) as usize - 1])
+    }
+
+    /// Returns (run-level coverage, task-cluster coverage) of pass^K per
+    /// entry of TASK_COUNTS.
+    pub fn run(seed: u64) -> (Vec<f64>, Vec<f64>) {
+        let mut rng = Rng(seed ^ 0xFE_7A5C);
+        let (mut run_hit, mut task_hit) = (vec![0usize; TASK_COUNTS.len()], vec![0usize; TASK_COUNTS.len()]);
+        for (i, &tasks) in TASK_COUNTS.iter().enumerate() {
+            for _ in 0..REPS {
+                let qs: Vec<f64> = (0..tasks).map(|_| beta(&mut rng, MEAN, CONC)).collect();
+                let outcomes: Vec<Vec<bool>> =
+                    qs.iter().map(|&q| (0..TRIALS).map(|_| rng.unif() < q).collect()).collect();
+                let (mut run_est, mut task_est) = (Vec::with_capacity(BOOT), Vec::with_capacity(BOOT));
+                for _ in 0..BOOT {
+                    let rounds: Vec<usize> = (0..TRIALS).map(|_| rng.below(TRIALS)).collect();
+                    let cs: Vec<usize> =
+                        outcomes.iter().map(|o| rounds.iter().filter(|&&j| o[j]).count()).collect();
+                    let cs2: Vec<usize> = (0..tasks)
+                        .map(|_| outcomes[rng.below(tasks)].iter().filter(|&&x| x).count())
+                        .collect();
+                    run_est.push(pass_hat_k(&cs, TRIALS, K));
+                    task_est.push(pass_hat_k(&cs2, TRIALS, K));
+                }
+                let truth = qs.iter().map(|q| q.powi(K as i32)).sum::<f64>() / tasks as f64;
+                let (lo, hi) = interval(run_est);
+                if lo <= truth && truth <= hi {
+                    run_hit[i] += 1;
+                }
+                let (lo, hi) = interval(task_est);
+                if lo <= truth && truth <= hi {
+                    task_hit[i] += 1;
+                }
+            }
+        }
+        let r = REPS as f64;
+        (run_hit.iter().map(|&x| x as f64 / r).collect(), task_hit.iter().map(|&x| x as f64 / r).collect())
+    }
+}
+
 mod overlaprule {
     use super::coverage::Rng;
     use super::passhat::{beta, MEAN, TASKS};
@@ -2768,6 +2829,36 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::PassHatFew { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let (run, task) = passhatfew::run(seed);
+            let by_t = |v: &[f64]| -> serde_json::Map<String, serde_json::Value> {
+                passhatfew::TASK_COUNTS.iter().zip(v).map(|(t, x)| (format!("t{t}_k4"), serde_json::json!(x))).collect()
+            };
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "coverage": {"run_bootstrap": by_t(&run), "task_bootstrap": by_t(&task)},
+                "design": {"replications": passhatfew::REPS, "bootstrap_resamples": passhatfew::BOOT,
+                    "tasks": passhatfew::TASK_COUNTS, "attempts_per_task": passhat::TRIALS,
+                    "task_success": "Beta, mean 0.7, concentration 2", "k": passhatfew::K,
+                    "interval": "95% percentile",
+                    "run_bootstrap": "resamples the 8 attempt rounds with replacement",
+                    "task_bootstrap": "resamples tasks with replacement",
+                    "truth": "pool mean of q^4 over the drawn per-task success rates"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- pass-hat-few --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::PassHatFloor { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -3300,6 +3391,16 @@ mod tests {
         assert!(!after.contains("old stuff"));
         assert!(after.contains("before"));
         assert!(after.contains("after"));
+    }
+
+    #[test]
+    fn passhatfew_is_deterministic_and_coverages_are_proportions() {
+        let a = passhatfew::run(7);
+        assert_eq!(a, passhatfew::run(7));
+        assert_eq!(a.0.len(), passhatfew::TASK_COUNTS.len());
+        for c in a.0.iter().chain(a.1.iter()) {
+            assert!((0.0..=1.0).contains(c));
+        }
     }
 
     fn tempdir() -> PathBuf {

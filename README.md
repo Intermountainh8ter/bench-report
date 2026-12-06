@@ -336,3 +336,16 @@ bias 0.10 the flag rate is 0.7003333333333334 at accuracy 0.95 and
 `/detection_rate_by_accuracy/0.99` in the results file); at bias 0 the
 false-flag rate is 1.0 at accuracy 0.60 (`/false_flag_rate_by_accuracy/0.60`).
 All pre-registered bounds held. Synthetic data only.
+
+## pass^4 interval coverage at few tasks
+
+`bench-report pass-hat-few --seed 7 --out results/2183-pass-hat-few.json`
+draws pools of 5, 10 and 20 tasks with 8 attempts each (Beta per-task success,
+mean 0.7, concentration 2) and scores 95% percentile bootstrap intervals on
+pass^4 against the pool's true mean of q^4 over 2000 replications. At 10 tasks
+the task-cluster bootstrap covers 0.9905 and the run-level bootstrap 0.7645
+(`/coverage/task_bootstrap/t10_k4` and `/coverage/run_bootstrap/t10_k4` in the
+results file); at 5 tasks they cover 0.951 and 0.7465. The pre-registered
+expectation that task-cluster coverage at 10 tasks falls below 0.95 is
+refuted (it is conservative there); the run-level bound held. Synthetic data
+only.

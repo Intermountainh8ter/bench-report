@@ -368,3 +368,16 @@ Metric: /detection_rate_by_accuracy/0.99. Expected: about 0.14 (range 0.05 to
 
 Falsifier: a detection rate above 0.30 at accuracy 0.99 (bias 0.10, 100
 pairs), or a bias-0 false-flag rate below 0.90 at accuracy 0.60, at seed 7.
+
+## 2026-12-06T17:52:07Z pass-hat-few proposal:85ec94b50ba901d0b0df16e15313ebb19725517489d372ebc25ea1c58f9e0728
+
+Hypothesis: with Beta per-task success (mean 0.7, concentration 2) and 8
+attempts per task, the 95% task-cluster percentile bootstrap interval for
+pass^4 covers the pool's true mean of q^4 in under 0.95 of 2000 replications
+at 10 tasks, while the run-level bootstrap covers under 0.80 there.
+
+Metric: /coverage/task_bootstrap/t10_k4. Expected: about 0.88 (range 0.70 to
+0.95).
+
+Falsifier: task-cluster coverage at 10 tasks of 0.95 or higher, or run-level
+coverage at 10 tasks of 0.80 or higher, at seed 7.

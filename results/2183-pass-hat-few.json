@@ -1,0 +1,45 @@
+{
+  "coverage": {
+    "run_bootstrap": {
+      "t10_k4": 0.7645,
+      "t20_k4": 0.721,
+      "t5_k4": 0.7465
+    },
+    "task_bootstrap": {
+      "t10_k4": 0.9905,
+      "t20_k4": 0.9955,
+      "t5_k4": 0.951
+    }
+  },
+  "design": {
+    "attempts_per_task": 8,
+    "bootstrap_resamples": 200,
+    "interval": "95% percentile",
+    "k": 4,
+    "replications": 2000,
+    "run_bootstrap": "resamples the 8 attempt rounds with replacement",
+    "task_bootstrap": "resamples tasks with replacement",
+    "task_success": "Beta, mean 0.7, concentration 2",
+    "tasks": [
+      5,
+      10,
+      20
+    ],
+    "truth": "pool mean of q^4 over the drawn per-task success rates"
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- pass-hat-few --seed 7 --out results/2183-pass-hat-few.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T17:52:45Z",
+    "wall_s": 0.471288387
+  }
+}
