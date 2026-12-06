@@ -161,6 +161,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Simulate a shared pipeline-level offset on item success and compare a
+    /// single-pipeline item Wald interval with a 5-pipeline t interval as
+    /// items grow from 50 to 3200.
+    PipelineCoverage {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Simulate seeded 40-task pools and score a deterministic constant
     /// responder and a stochastic responder of equal pass@1 with the
     /// tau-bench pass^k estimator over k = 1..8.
@@ -1207,6 +1216,50 @@ mod flippower {
     }
 }
 
+mod pipelinecov {
+    use super::coverage::Rng;
+
+    pub const REPS: usize = 4000;
+    pub const PIPELINES: usize = 5;
+    pub const SD: f64 = 0.05;
+    pub const MU: f64 = 0.5;
+    pub const ITEMS: [usize; 7] = [50, 100, 200, 400, 800, 1600, 3200];
+    /// Two-sided 95% t critical value, 4 degrees of freedom.
+    pub const T975_DF4: f64 = 2.776445;
+    const Z975: f64 = 1.959964;
+
+    fn normal(rng: &mut Rng) -> f64 {
+        let u = rng.unif().max(1e-300);
+        (-2.0 * u.ln()).sqrt() * (std::f64::consts::TAU * rng.unif()).cos()
+    }
+
+    /// Coverage of MU by (single-pipeline Wald, 5-pipeline t) at n items.
+    pub fn run(seed: u64, n: usize) -> (f64, f64) {
+        let mut rng = Rng(seed ^ (n as u64).wrapping_mul(0x9E37_79B9));
+        let (mut single, mut multi) = (0usize, 0usize);
+        for _ in 0..REPS {
+            let mut means = [0.0f64; PIPELINES];
+            for m in means.iter_mut() {
+                let p = (MU + SD * normal(&mut rng)).clamp(0.0, 1.0);
+                let c = (0..n).filter(|_| rng.unif() < p).count();
+                *m = c as f64 / n as f64;
+            }
+            let ph = means[0];
+            let hw = Z975 * (ph * (1.0 - ph) / n as f64).sqrt();
+            if (ph - MU).abs() <= hw {
+                single += 1;
+            }
+            let avg = means.iter().sum::<f64>() / PIPELINES as f64;
+            let var = means.iter().map(|x| (x - avg).powi(2)).sum::<f64>() / (PIPELINES - 1) as f64;
+            let hw5 = T975_DF4 * (var / PIPELINES as f64).sqrt();
+            if (avg - MU).abs() <= hw5 {
+                multi += 1;
+            }
+        }
+        (single as f64 / REPS as f64, multi as f64 / REPS as f64)
+    }
+}
+
 mod passhatattempts {
     use super::coverage::Rng;
     use super::passhat::{beta, pass_hat_k, MEAN, TASKS};
@@ -1675,6 +1728,37 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::PipelineCoverage { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let (mut single, mut multi) = (serde_json::Map::new(), serde_json::Map::new());
+            for n in pipelinecov::ITEMS {
+                let (a, b) = pipelinecov::run(seed, n);
+                single.insert(format!("n{n}"), serde_json::json!(a));
+                multi.insert(format!("n{n}"), serde_json::json!(b));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "coverage_single_pipeline": single,
+                "coverage_t5_pipelines": multi,
+                "design": {"replications": pipelinecov::REPS, "pipelines": pipelinecov::PIPELINES,
+                    "pipeline_offset_sd": pipelinecov::SD, "true_mean": pipelinecov::MU,
+                    "items": pipelinecov::ITEMS,
+                    "single": "Wald interval on the first pipeline's item mean",
+                    "multi": "t interval (4 df) over 5 pipeline means"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- pipeline-coverage --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "MIT"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::PassHatCorr { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -1890,6 +1974,14 @@ mod tests {
         let a = passhatattempts::run(7, 4);
         assert_eq!(a, passhatattempts::run(7, 4));
         assert!(a.1 > passhatattempts::run(7, 32).1);
+    }
+
+    #[test]
+    fn pipelinecov_is_deterministic_and_single_pipeline_undercovers_at_many_items() {
+        let a = pipelinecov::run(7, 3200);
+        assert_eq!(a, pipelinecov::run(7, 3200));
+        assert!(a.0 < pipelinecov::run(7, 50).0);
+        assert!((0.0..=1.0).contains(&a.1));
     }
 
     #[test]

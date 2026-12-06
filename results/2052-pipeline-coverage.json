@@ -1,0 +1,52 @@
+{
+  "coverage_single_pipeline": {
+    "n100": 0.8205,
+    "n1600": 0.37275,
+    "n200": 0.729,
+    "n3200": 0.27125,
+    "n400": 0.6225,
+    "n50": 0.8715,
+    "n800": 0.4715
+  },
+  "coverage_t5_pipelines": {
+    "n100": 0.951,
+    "n1600": 0.94975,
+    "n200": 0.951,
+    "n3200": 0.94575,
+    "n400": 0.954,
+    "n50": 0.9545,
+    "n800": 0.949
+  },
+  "design": {
+    "items": [
+      50,
+      100,
+      200,
+      400,
+      800,
+      1600,
+      3200
+    ],
+    "multi": "t interval (4 df) over 5 pipeline means",
+    "pipeline_offset_sd": 0.05,
+    "pipelines": 5,
+    "replications": 4000,
+    "single": "Wald interval on the first pipeline's item mean",
+    "true_mean": 0.5
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- pipeline-coverage --seed 7 --out results/2052-pipeline-coverage.json",
+    "data_sources": [
+      {
+        "license": "MIT",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T06:46:32Z",
+    "wall_s": 0.324272606
+  }
+}

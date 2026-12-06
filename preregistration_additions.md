@@ -169,3 +169,17 @@ Metric: /power/n200_flip0.02. Expected direction: below 0.30 (range 0.02 to
 
 Falsifier: power at 200 pairs above 0.30, or power at 1000 pairs below 0.80,
 at seed 7.
+
+## 2026-12-06T06:46:01Z pipeline-coverage proposal:cb0f2a47744d22f1b6e23ccee8842b693607f986b1de9b1ef3a38ac26b3112ef
+
+Hypothesis: with a pipeline-level random effect of sd 0.05 around a true mean
+of 0.5, the 95% item-level Wald interval from one pipeline covers the
+pipeline-averaged mean in at most 0.40 of 4000 replications at 3200 items and
+in at least 0.85 at 50 items, while a t interval over 5 independent pipelines
+covers in at least 0.92 at every item count.
+
+Metric: /coverage_single_pipeline/n3200. Expected direction: at most 0.40
+(range 0.10 to 0.40; analytic expectation near 0.27).
+
+Falsifier: single-pipeline coverage at 3200 items above 0.40, or 5-pipeline
+t-interval coverage below 0.92 at any item count, at seed 7.

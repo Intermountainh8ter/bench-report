@@ -165,3 +165,15 @@ simulates paired refusal decisions with a refuse-to-comply flip rate of 0.02
 and a comply-to-refuse rate of 0.005 per prompt, and reports the share of 2000
 draws in which a two-sided exact McNemar test at alpha 0.05 rejects. Power is 0.0975 at 200 pairs, 0.4605 at 500 and 0.83 at 1000 (`/power/n200_flip0.02`, `/power/n500_flip0.02` and `/power/n1000_flip0.02` in the results file). All pre-registered bounds held.
 Synthetic data only.
+
+## Pipeline-level variance against item count
+
+`bench-report pipeline-coverage --seed 7 --out results/2052-pipeline-coverage.json`
+simulates a shared pipeline-level offset (sd 0.05) on item success around a
+true mean of 0.5, over 4000 replications. A Wald interval from one pipeline
+covers the true mean in 0.8715 of runs at 50 items and 0.27125 at 3200 items
+(`/coverage_single_pipeline/n50` and `/coverage_single_pipeline/n3200` in the
+results file); a t interval over 5 pipelines covers 0.9545 at 50 items and
+0.94575 at 3200 items (`/coverage_t5_pipelines/n50` and
+`/coverage_t5_pipelines/n3200`). All pre-registered bounds held. Synthetic
+data only.
