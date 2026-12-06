@@ -326,6 +326,15 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// 10 models on a 0.50 to 0.68 accuracy ladder: tiers chained from
+    /// overlapping 80% bootstrap rank intervals, share of true adjacent pairs
+    /// separated and share of tiers contiguous in the true order.
+    RankTier {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// 10 models on an accuracy ladder over items of unequal per-item
     /// variance: correctly ordered share of model pairs under uniform and
     /// pilot-then-variance-proportional allocation at equal total runs.
@@ -3773,6 +3782,40 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::RankTier { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut sep = serde_json::Map::new();
+            let mut contig = serde_json::Map::new();
+            let mut ntiers = serde_json::Map::new();
+            for n in ranktier::ITEMS {
+                let (s, c, t) = ranktier::run(seed, n, ranktier::REPS);
+                sep.insert(format!("n{n}"), serde_json::json!(s));
+                contig.insert(format!("n{n}"), serde_json::json!(c));
+                ntiers.insert(format!("n{n}"), serde_json::json!(t));
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "tier_separated_true_pair_share": sep,
+                "tier_contiguous_share": contig,
+                "mean_tier_count": ntiers,
+                "design": {"replications": ranktier::REPS, "models": ranktier::MODELS,
+                    "items": ranktier::ITEMS, "bootstrap_resamples": ranktier::BOOT,
+                    "accuracy_ladder": "0.50 to 0.68 in steps of 0.02",
+                    "note": "each model answers each item independently; item bootstrap shared across models; rank 1 is the highest bootstrap score with ties counted as the mean of the tied ranks; the interval is the 10th to 90th percentile of the resampled ranks; models sorted by observed score (ties by index) are chained into one tier while each next interval overlaps the previous model's interval; separated share is the share of the 9 true adjacent ladder pairs in different tiers; contiguous share is the share of tiers whose members are consecutive on the true ladder; all means are over replications"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q --release -- rank-tier --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "n/a"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::AdaptiveAlloc { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -4792,6 +4835,94 @@ mod labelceiling {
         #[test]
         fn label_noise_does_not_help() {
             assert!(run(7, 1000, 0.10, 300) < run(7, 1000, 0.0, 300) + 0.02);
+        }
+    }
+}
+
+mod ranktier {
+    use crate::coverage::Rng;
+
+    pub const MODELS: usize = 10;
+    pub const ITEMS: [usize; 3] = [200, 1000, 5000];
+    pub const BOOT: usize = 200;
+    pub const REPS: usize = 500;
+
+    /// Returns (separated share of true adjacent pairs, contiguous share of
+    /// tiers, mean tier count) over `reps` replications.
+    pub fn run(seed: u64, items: usize, reps: usize) -> (f64, f64, f64) {
+        run_boot(seed, items, reps, BOOT)
+    }
+
+    pub fn run_boot(seed: u64, items: usize, reps: usize, boot: usize) -> (f64, f64, f64) {
+        let mut rng = Rng(seed ^ (items as u64).wrapping_mul(0x9E37_79B9) ^ 0x5254_4952);
+        let acc: Vec<f64> = (0..MODELS).map(|m| 0.50 + 0.02 * m as f64).collect();
+        let (mut sep, mut con_num, mut con_den, mut tiers) = (0.0, 0.0, 0.0, 0.0);
+        for _ in 0..reps {
+            let mut hit = vec![[false; MODELS]; items];
+            let mut obs = [0usize; MODELS];
+            for row in hit.iter_mut() {
+                for m in 0..MODELS {
+                    row[m] = rng.unif() < acc[m];
+                    if row[m] { obs[m] += 1; }
+                }
+            }
+            let mut ranks: Vec<Vec<f64>> = vec![Vec::with_capacity(boot); MODELS];
+            for _ in 0..boot {
+                let mut sc = [0usize; MODELS];
+                for _ in 0..items {
+                    let i = (rng.unif() * items as f64) as usize % items;
+                    for m in 0..MODELS {
+                        if hit[i][m] { sc[m] += 1; }
+                    }
+                }
+                for m in 0..MODELS {
+                    let greater = sc.iter().filter(|&&x| x > sc[m]).count() as f64;
+                    let equal = sc.iter().filter(|&&x| x == sc[m]).count() as f64;
+                    ranks[m].push(greater + 1.0 + (equal - 1.0) / 2.0);
+                }
+            }
+            let iv: Vec<(f64, f64)> = ranks
+                .iter_mut()
+                .map(|r| {
+                    r.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                    (r[(boot as f64 * 0.10) as usize], r[((boot as f64 * 0.90) as usize).min(boot - 1)])
+                })
+                .collect();
+            let mut order: Vec<usize> = (0..MODELS).collect();
+            order.sort_by(|&a, &b| obs[b].cmp(&obs[a]).then(a.cmp(&b)));
+            let mut tier = [0usize; MODELS];
+            let mut t = 0;
+            for w in 1..MODELS {
+                let (p, q) = (iv[order[w - 1]], iv[order[w]]);
+                if q.0 > p.1 || p.0 > q.1 { t += 1; }
+                tier[order[w]] = t;
+            }
+            sep += (1..MODELS).filter(|&m| tier[m] != tier[m - 1]).count() as f64 / (MODELS - 1) as f64;
+            tiers += (t + 1) as f64;
+            for k in 0..=t {
+                let mem: Vec<usize> = (0..MODELS).filter(|&m| tier[m] == k).collect();
+                con_den += 1.0;
+                if mem.last().unwrap() - mem[0] + 1 == mem.len() { con_num += 1.0; }
+            }
+        }
+        (sep / reps as f64, con_num / con_den, tiers / reps as f64)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn deterministic_and_in_range() {
+            let a = run_boot(7, 100, 5, 40);
+            assert_eq!(a, run_boot(7, 100, 5, 40));
+            assert!((0.0..=1.0).contains(&a.0) && (0.0..=1.0).contains(&a.1));
+            assert!(a.2 >= 1.0 && a.2 <= MODELS as f64);
+        }
+
+        #[test]
+        fn more_items_separate_more_pairs() {
+            assert!(run_boot(7, 3000, 10, 40).0 > run_boot(7, 100, 10, 40).0);
         }
     }
 }

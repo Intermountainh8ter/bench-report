@@ -1,0 +1,44 @@
+{
+  "design": {
+    "accuracy_ladder": "0.50 to 0.68 in steps of 0.02",
+    "bootstrap_resamples": 200,
+    "items": [
+      200,
+      1000,
+      5000
+    ],
+    "models": 10,
+    "note": "each model answers each item independently; item bootstrap shared across models; rank 1 is the highest bootstrap score with ties counted as the mean of the tied ranks; the interval is the 10th to 90th percentile of the resampled ranks; models sorted by observed score (ties by index) are chained into one tier while each next interval overlaps the previous model's interval; separated share is the share of the 9 true adjacent ladder pairs in different tiers; contiguous share is the share of tiers whose members are consecutive on the true ladder; all means are over replications",
+    "replications": 500
+  },
+  "mean_tier_count": {
+    "n1000": 3.118,
+    "n200": 1.31,
+    "n5000": 7.954
+  },
+  "provenance": {
+    "command": "cargo run --locked -q --release -- rank-tier --seed 7 --out results/2208-rank-tier.json",
+    "data_sources": [
+      {
+        "license": "n/a",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T20:08:54Z",
+    "wall_s": 11.202155921
+  },
+  "tier_contiguous_share": {
+    "n1000": 0.9704939063502245,
+    "n200": 0.9389312977099237,
+    "n5000": 1.0
+  },
+  "tier_separated_true_pair_share": {
+    "n1000": 0.24555555555555655,
+    "n200": 0.043333333333333245,
+    "n5000": 0.772666666666666
+  }
+}

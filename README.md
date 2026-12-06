@@ -555,3 +555,16 @@ replications. The correctly ordered share of the 9 adjacent pairs is 0.80794
 at e=0 and 0.79247 at e=0.06, a drop of 0.01547 (`/rank_accuracy_at_ceiling_margin/correct_order_n1000_e000`,
 `/correct_order_n1000_e006` and `/drop_n1000_e006` in the results file). The
 pre-registered range of 0.005 to 0.05 held. Synthetic data only.
+
+## Tiers from overlapping bootstrap rank intervals
+
+`bench-report rank-tier --seed 7 --out results/2208-rank-tier.json` simulates
+10 models at true accuracies 0.50 to 0.68 in steps of 0.02, builds 80%
+bootstrap rank intervals (200 resamples), chains overlapping intervals into
+tiers, and averages over 500 replications. The share of the 9 true adjacent
+pairs placed in different tiers is 0.04333 at 200 items and 0.77267 at 5000
+items (`/tier_separated_true_pair_share/n200` and `/n5000` in the results
+file); the share of tiers whose members are contiguous in the true order is
+0.93893 at 200 items and 1 at 5000 items (`/tier_contiguous_share/n200` and
+`/n5000`). The pre-registered bounds (at most 0.25 at 200 items, at least 0.60
+at 5000 items) held. Synthetic data only.

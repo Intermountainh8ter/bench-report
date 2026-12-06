@@ -623,3 +623,17 @@ Metric: /rank_accuracy_at_ceiling_margin/drop_n1000_e006. Expected: positive
 drop, between 0.005 and 0.05.
 
 Falsifier: a drop below 0.005 or above 0.05 at 1000 items, e=0.06, at seed 7.
+
+## 2026-12-06T20:07:49Z rank-tier proposal:d2fbd5b575e25de73d92ad23cfaaf81db877a0c30039d98948afb1c0fe7382a6
+
+Hypothesis: with 10 models spaced 0.02 apart in true accuracy (0.50 to 0.68),
+80% bootstrap rank intervals, and tiers made by chaining models whose rank
+intervals overlap, the mean share of the 9 true adjacent pairs placed in
+different tiers is at most 0.25 at n=200 items and at least 0.60 at n=5000,
+over 500 replications at seed 7.
+
+Metric: /tier_separated_true_pair_share/n200. Expected: between 0.0 and 0.25
+(and the n5000 value at least 0.60).
+
+Falsifier: a separated share above 0.25 at n=200, or below 0.60 at n=5000, at
+seed 7.
