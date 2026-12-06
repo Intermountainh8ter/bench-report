@@ -567,3 +567,18 @@ and 1.10.
 
 Falsifier: mean half-width ratio at R=10 and intraclass correlation 0.5 above
 1.10, at seed 7.
+
+## 2026-12-06T19:37:00Z seed-item proposal:e471812b9d53b6e22974fb2d1c69de0571c67c7baaba9b0663f830c7b6cc5892
+
+Hypothesis: with per-item success probabilities Beta-distributed with mean
+0.6 and concentration 4 (Beta(2.4,1.6)), at 500 items and 5 runs per item the
+item-sampling share of the variance of the mean score, from a two-way
+(item x run) variance-component decomposition averaged over 2000
+replications, is at least 0.80; at 500 items and 1 run the share is lower
+than at 5 runs by under 0.15, so a seed-only standard deviation omits the
+larger term.
+
+Metric: /seed_item/item_share_n500_r5. Expected: at or above 0.80, range
+0.80 to 1.0.
+
+Falsifier: mean item share at 500 items and 5 runs below 0.80, at seed 7.

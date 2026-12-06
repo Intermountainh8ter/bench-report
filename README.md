@@ -510,3 +510,16 @@ replications. At intraclass correlation 0.5 the ratio is 1.0493480627023972
 at R=10 and 1.4157521177537504 at R=1 (`/variance_ceiling/halfwidth_ratio_r10_icc050`
 and `/variance_ceiling/halfwidth_ratio_r1_icc050` in the results file). All
 pre-registered bounds held. Synthetic data only.
+
+## Seed noise against item noise
+
+`bench-report seed-item --seed 7 --out results/2203-seed-item.json` draws N
+items with Beta-distributed success probability (mean 0.6, concentration 4)
+and R binary runs per item, then splits the variance of the mean score into an
+item term and a run term with one-way ANOVA mean squares, averaged over 2000
+replications. At 500 items the item share is 0.5549 at 5 runs per item, 0.2001
+at 1 run and 0.8334 at 20 runs (`/seed_item/item_share_n500_r5`,
+`/seed_item/item_share_n500_r1` and `/seed_item/item_share_n500_r20` in the
+results file). The pre-registered floor of 0.80 at 5 runs was not met, so the
+hypothesis is refuted: at that run count the run term is the larger part. At
+1 run the run term is design-fixed, not estimated. Synthetic data only.

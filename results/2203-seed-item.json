@@ -1,0 +1,67 @@
+{
+  "design": {
+    "item_probability": "Beta(mean 0.6, concentration 4)",
+    "items": [
+      100,
+      500
+    ],
+    "note": "per replication draw N item probabilities and R binary runs per item; one-way ANOVA mean squares give variance components (item = max(0,(MSB-MSW)/R), run = MSW), averaged over replications; at R=1 the run term is not identified so the design value E[p(1-p)] = 0.192 is used; item share = (item/N)/(item/N + run/(N R)); run_only_sd is sqrt(run/(N R)), total_sd adds the item term",
+    "replications": 2000,
+    "runs_per_item": [
+      1,
+      2,
+      5,
+      10,
+      20
+    ]
+  },
+  "provenance": {
+    "command": "cargo run --locked -q -- seed-item --seed 7 --out results/2203-seed-item.json",
+    "data_sources": [
+      {
+        "license": "n/a",
+        "url": "synthetic: seeded simulation, no external data"
+      }
+    ],
+    "hardware": "cpu",
+    "seeds": [
+      7
+    ],
+    "started_at": "2026-12-06T19:37:34Z",
+    "wall_s": 2.89403969
+  },
+  "sd_of_mean": {
+    "run_only_sd_n100_r1": 0.043817804600413714,
+    "run_only_sd_n100_r10": 0.01386411434844168,
+    "run_only_sd_n100_r2": 0.031054790290710402,
+    "run_only_sd_n100_r20": 0.009800620281121842,
+    "run_only_sd_n100_r5": 0.01961522367958111,
+    "run_only_sd_n500_r1": 0.019595917942265614,
+    "run_only_sd_n500_r10": 0.00619587873778477,
+    "run_only_sd_n500_r2": 0.01384120659480235,
+    "run_only_sd_n500_r20": 0.004382322894010485,
+    "run_only_sd_n500_r5": 0.008765032800851336,
+    "total_sd_n100_r1": 0.049003153887368624,
+    "total_sd_n100_r10": 0.02588135321895755,
+    "total_sd_n100_r2": 0.03793143734943272,
+    "total_sd_n100_r20": 0.023981913165777826,
+    "total_sd_n100_r5": 0.029338202419577807,
+    "total_sd_n500_r1": 0.02191054440017022,
+    "total_sd_n500_r10": 0.011594403910684163,
+    "total_sd_n500_r2": 0.016986139286362615,
+    "total_sd_n500_r20": 0.010735172159429268,
+    "total_sd_n500_r5": 0.013138102778149455
+  },
+  "seed_item": {
+    "item_share_n100_r1": 0.20043612574958888,
+    "item_share_n100_r10": 0.7130473078326646,
+    "item_share_n100_r2": 0.3297163870413343,
+    "item_share_n100_r20": 0.8329911545086207,
+    "item_share_n100_r5": 0.5529876432601587,
+    "item_share_n500_r1": 0.20011990854443407,
+    "item_share_n500_r10": 0.7144323764332123,
+    "item_share_n500_r2": 0.336014584659582,
+    "item_share_n500_r20": 0.8333556014758406,
+    "item_share_n500_r5": 0.5549162060697651
+  }
+}

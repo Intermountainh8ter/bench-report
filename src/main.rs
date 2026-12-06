@@ -301,6 +301,14 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// N items with R binary runs each: item and run shares of the variance
+    /// of the mean score from a two-way variance-component decomposition.
+    SeedItem {
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Draw random item subsets of 50, 100, 250 and 500 from a fixed
     /// 2000-item benchmark and report how often a model pair 2 points apart
     /// keeps the full-benchmark ordering.
@@ -3643,6 +3651,39 @@ fn main() -> anyhow::Result<()> {
             std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
             println!("wrote {}", out.display());
         }
+        Cmd::SeedItem { seed, out } => {
+            let started = std::time::SystemTime::now();
+            let t0 = std::time::Instant::now();
+            let mut share = serde_json::Map::new();
+            let mut sd = serde_json::Map::new();
+            for n in seeditem::ITEMS {
+                for r in seeditem::RUNS {
+                    let (sh, run_sd, tot_sd) = seeditem::run(seed, n, r, seeditem::REPS);
+                    share.insert(format!("item_share_n{n}_r{r}"), serde_json::json!(sh));
+                    sd.insert(format!("run_only_sd_n{n}_r{r}"), serde_json::json!(run_sd));
+                    sd.insert(format!("total_sd_n{n}_r{r}"), serde_json::json!(tot_sd));
+                }
+            }
+            let secs = started.duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+            let doc = serde_json::json!({
+                "seed_item": share,
+                "sd_of_mean": sd,
+                "design": {"replications": seeditem::REPS, "items": seeditem::ITEMS, "runs_per_item": seeditem::RUNS,
+                    "item_probability": "Beta(mean 0.6, concentration 4)",
+                    "note": "per replication draw N item probabilities and R binary runs per item; one-way ANOVA mean squares give variance components (item = max(0,(MSB-MSW)/R), run = MSW), averaged over replications; at R=1 the run term is not identified so the design value E[p(1-p)] = 0.192 is used; item share = (item/N)/(item/N + run/(N R)); run_only_sd is sqrt(run/(N R)), total_sd adds the item term"},
+                "provenance": {
+                    "started_at": format!("{}:{:02}Z", dashboard::fmt_utc(secs).trim_end_matches(" UTC").replace(' ', "T"), secs.rem_euclid(60)),
+                    "seeds": [seed],
+                    "command": format!("cargo run --locked -q -- seed-item --seed {seed} --out {}", out.display()),
+                    "hardware": "cpu",
+                    "wall_s": t0.elapsed().as_secs_f64(),
+                    "data_sources": [{"url": "synthetic: seeded simulation, no external data", "license": "n/a"}],
+                },
+            });
+            if let Some(d) = out.parent() { std::fs::create_dir_all(d)?; }
+            std::fs::write(&out, serde_json::to_string_pretty(&doc)?)?;
+            println!("wrote {}", out.display());
+        }
         Cmd::WinnerSet { seed, out } => {
             let started = std::time::SystemTime::now();
             let t0 = std::time::Instant::now();
@@ -4521,6 +4562,60 @@ mod contamrank {
             assert_eq!(c0, 0.0);
             assert!(t0 > 0.99);
             assert!(run(7, 500, 20, &LOWER, 0.5).0 < t0);
+        }
+    }
+}
+
+mod seeditem {
+    use crate::coverage::Rng;
+
+    pub const ITEMS: [usize; 2] = [100, 500];
+    pub const RUNS: [usize; 5] = [1, 2, 5, 10, 20];
+    pub const REPS: usize = 2000;
+
+    /// (item share, run-only sd, total sd) of the mean score, from variance
+    /// components averaged over reps.
+    pub fn run(seed: u64, n: usize, r: usize, reps: usize) -> (f64, f64, f64) {
+        let mut rng = Rng(seed ^ ((n * 1000 + r) as u64).wrapping_mul(0x9E37_79B9));
+        let (mut vi, mut vw) = (0.0, 0.0);
+        for _ in 0..reps {
+            let (mut tot, mut within) = (0.0, 0.0);
+            let mut means = Vec::with_capacity(n);
+            for _ in 0..n {
+                let p = crate::passhat::beta(&mut rng, 0.6, 4.0);
+                let c = (0..r).filter(|_| rng.unif() < p).count() as f64;
+                let m = c / r as f64;
+                tot += m;
+                within += c * (1.0 - m);
+                means.push(m);
+            }
+            let grand = tot / n as f64;
+            let msb = if n > 1 { r as f64 * means.iter().map(|m| (m - grand).powi(2)).sum::<f64>() / (n - 1) as f64 } else { 0.0 };
+            let msw = if r > 1 { within / (n * (r - 1)) as f64 } else { f64::NAN };
+            // with r = 1 the within term is not identified from the data; use the
+            // binomial value E[p(1-p)] = 0.6*0.4*(1 - 1/5) from the design.
+            let msw = if msw.is_nan() { 0.24 * (1.0 - 1.0 / 5.0) } else { msw };
+            vi += ((msb - msw) / r as f64).max(0.0);
+            vw += msw;
+        }
+        let (vi, vw) = (vi / reps as f64, vw / reps as f64);
+        let a = vi / n as f64;
+        let b = vw / (n * r) as f64;
+        (a / (a + b), b.sqrt(), (a + b).sqrt())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn deterministic_and_share_grows_with_runs() {
+            let a = run(7, 100, 5, 50);
+            assert_eq!(a, run(7, 100, 5, 50));
+            assert!((0.0..=1.0).contains(&a.0));
+            let b = run(7, 100, 20, 50);
+            assert!(b.0 > a.0);
+            assert!(a.2 >= a.1);
         }
     }
 }
